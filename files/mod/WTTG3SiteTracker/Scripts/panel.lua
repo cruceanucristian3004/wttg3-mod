@@ -9,8 +9,8 @@ local Game = require("game")
 local Panel = {}
 
 local NAME_PREFIX = "WTTG3SiteTracker_"
--- The sites use two sections, and the VirtMesh tiers use three.
-local SECTION_ROWS = { 25, 25, 15 }
+-- The sites use two sections, the VirtMesh tiers three and the settings four.
+local SECTION_ROWS = { 25, 25, 15, 15 }
 local NOTE_COUNT = 5
 local CLICK_THROUGH, COLLAPSED = 3, 1
 local ALIGN_LEFT, ALIGN_CENTER = 1, 2
@@ -276,7 +276,7 @@ function Panel.prepare_step()
     return true
 end
 
--- Shared with the intro.
+-- Shared with the intro and the notifications.
 Panel.NAME_PREFIX = NAME_PREFIX
 Panel.create = create
 Panel.find_asset = find_asset

@@ -7,10 +7,12 @@ local Panel = require("panel")
 local Diagnostics = require("diagnostics")
 local EasterEgg = require("easter_egg")
 local Intro = require("intro")
-local HackVolume = require("hack_volume")
+local Notify = require("notify")
+local Rivals = require("rivals")
 local VirtMesh = require("virtmesh")
+local Volume = require("volume")
 
-local VERSION = "1.8.1"
+local VERSION = "1.9"
 local SITE_REFRESH_SECONDS = 30
 
 -- Opening these sites starts a threat, so never present them as safe.
@@ -313,11 +315,30 @@ local function switch_page()
     end
 end
 
+-- Plays an example at the new volume. It waits until the player stops changing
+-- the setting, so the examples don't pile up.
+local preview_number = 0
+local function preview_volume(setting)
+    preview_number = preview_number + 1
+    local number = preview_number
+    ExecuteInGameThreadWithDelay(600, function()
+        if number ~= preview_number then return end
+        local ok, err = pcall(function()
+            -- Loading the sound first makes sure the new volume applies to it.
+            Panel.find_asset(Volume.PREVIEWS[setting])
+            Volume.apply()
+            Panel.play_sound(Volume.PREVIEWS[setting])
+        end)
+        if not ok then Game.log("Couldn't play the example: " .. tostring(err)) end
+    end)
+end
+
 -- Changes the selected option and applies it right away.
 local function change_setting(direction)
-    local effect, value = Settings.change(direction)
+    local effect, value, key = Settings.change(direction)
     if effect == "rebuild" then
         Panel.rebuild()
+        Notify.clear()
     elseif effect == "move" then
         Panel.move()
     elseif effect == "diagnostics" then
@@ -326,11 +347,10 @@ local function change_setting(direction)
     show_page("settings")
     if effect == "sound" then
         Panel.play_sound(value)
-    elseif effect == "hack_volume" then
-        -- Loading the sound first makes sure the new volume applies to it.
-        Panel.find_asset(HackVolume.PREVIEW)
-        HackVolume.apply()
-        Panel.play_sound(HackVolume.PREVIEW)
+    elseif effect == "volume" then
+        preview_volume(key)
+    elseif effect == "notify_test" then
+        Notify.show({ title = "Example", text = "found a key and has 3 keys now", color = "open" })
     end
 end
 
@@ -473,16 +493,33 @@ do
     end)
 end
 
--- The game loads the hack sounds when it needs them, so this keeps checking.
+-- The game loads some sounds only when it needs them, so this keeps checking.
 do
     local volume_failed = false
-    LoopInGameThreadWithDelay(1000, function()
+    local function run(action)
         if volume_failed then return end
-        local ok, err = pcall(HackVolume.apply)
+        local ok, err = pcall(action)
         if not ok then
             volume_failed = true
-            Game.log("Couldn't change the hack volume: " .. tostring(err))
+            Game.log("Couldn't change the volume: " .. tostring(err))
         end
+    end
+    LoopInGameThreadWithDelay(1000, function() run(Volume.apply) end)
+    LoopInGameThreadWithDelay(100, function() run(Volume.apply_to_new) end)
+end
+
+-- Tells the player what the other players in the run just got.
+do
+    local rivals_failed = false
+    LoopInGameThreadWithDelay(1000, function()
+        if rivals_failed then return end
+        local ok, events = pcall(Rivals.update)
+        if not ok then
+            rivals_failed = true
+            Game.log("Couldn't follow the rivals: " .. tostring(events))
+            return
+        end
+        for _, event in ipairs(events) do Notify.show(event) end
     end)
 end
 
@@ -571,10 +608,22 @@ local function animate_intro()
     end
 end
 
+local notify_failed = false
+local function animate_notifications()
+    if notify_failed then return end
+    local ok, err = pcall(Notify.animate)
+    if not ok then
+        notify_failed = true
+        pcall(Notify.clear)
+        Game.log("Notifications turned off: " .. tostring(err))
+    end
+end
+
 local animation_failed = false
 local function on_frame()
     if is_preparing and not is_open then prepare() end
     animate_intro()
+    animate_notifications()
     if animation_failed then return end
     local ok, err = pcall(Panel.animate)
     if not ok then

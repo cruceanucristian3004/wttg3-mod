@@ -34,7 +34,8 @@ local ACCENTS = {
 -- effect tells main.lua what to do after a change:
 --   rebuild: draw the panel again    move: only change its position
 --   sound: play the new sound        diagnostics: write the log
---   hack_volume: change the hack sounds and play one
+--   volume: change the volume and play an example
+--   notify_test: show an example notification
 local SECTIONS = {
     { title = "KEYS AND BEHAVIOR", items = {
         { key = "toggle_key", label = "Open or close the tracker", kind = "key", default = "F8" },
@@ -63,6 +64,15 @@ local SECTIONS = {
         { key = "show_gpu", label = "VirtMesh graphics cards", kind = "toggle", default = true },
         { key = "show_locked", label = "VirtMesh locked computers", kind = "toggle", default = true },
     } },
+    { title = "RIVAL NOTIFICATIONS", items = {
+        { key = "notify_keys", label = "Found a key", kind = "toggle", default = true },
+        { key = "notify_hacker", label = "Got a hacker", kind = "toggle", default = true },
+        { key = "notify_backdoor", label = "Got a backdoor hack", kind = "toggle", default = true },
+        { key = "notify_hitman", label = "Can send a hitman", kind = "toggle", default = true },
+        { key = "notify_sound", label = "Sound", kind = "choice",
+          options = SOUNDS, default = SOUNDS[4][2], effect = "sound" },
+        { label = "Show an example", kind = "action", effect = "notify_test" },
+    } },
     { title = "LOOK AND SOUND", items = {
         { key = "x", label = "Distance from the left", kind = "number",
           min = 0, max = 3800, step = 20, default = 24, effect = "move" },
@@ -83,8 +93,10 @@ local SECTIONS = {
           options = SOUNDS, default = "", effect = "sound" },
         { key = "intro_sound", label = "Intro sound", kind = "choice",
           options = SOUNDS, default = SOUNDS[5][2], effect = "sound" },
-        { key = "hack_volume", label = "Incoming hack volume", kind = "number",
-          min = 0, max = 100, step = 10, unit = "%", default = 100, effect = "hack_volume" },
+        { key = "hack_volume", label = "Hack volume", kind = "number",
+          min = 0, max = 100, step = 10, unit = "%", default = 100, effect = "volume" },
+        { key = "jumpscare_volume", label = "Jumpscare volume", kind = "number",
+          min = 0, max = 100, step = 10, unit = "%", default = 100, effect = "volume" },
         { label = "Write troubleshooting log", kind = "action", effect = "diagnostics" },
         { label = "Reset everything", kind = "action", effect = "reset" },
     } },
@@ -243,12 +255,14 @@ function Settings.select(direction)
     message = nil
 end
 
--- Changes the selected option. Returns its effect, and the new value.
+-- Changes the selected option. Returns its effect, the new value and its key.
 function Settings.change(direction)
     local item = ITEMS[selected]
     if item.kind == "action" then
         if item.effect ~= "reset" then
-            message = "Writing the log takes about 5 seconds."
+            if item.effect == "diagnostics" then
+                message = "Writing the log takes about 5 seconds."
+            end
             return item.effect
         end
         if not confirming_reset then
@@ -275,7 +289,7 @@ function Settings.change(direction)
     if same(value, config[item.key]) then return nil end
     config[item.key] = value
     save()
-    return item.effect, value
+    return item.effect, value, item.key
 end
 
 -- Returns the panel's content for the settings page.
