@@ -1,15 +1,12 @@
 -- Short messages in the top right corner. They never block the game: clicks pass
 -- through them, and each one fades out by itself.
 local config = require("config")
-local Panel = require("panel")
+local UI = require("ui")
 
 local Notify = {}
 
-local TITLE_FONT = "/Game/Fonts/Orbitron-Bold_Font"
-local BODY_FONT = "/Game/Fonts/ShareTechMono-Regular_Font"
 local MARGIN = 24
-local CLICK_THROUGH, COLLAPSED = 3, 1
-local ALIGN_RIGHT = 3
+local WIDTH = 310
 
 -- Seconds
 local FADE_IN, STAY, FADE_OUT = 0.25, 7.0, 0.5
@@ -17,69 +14,47 @@ local FADE_IN, STAY, FADE_OUT = 0.25, 7.0, 0.5
 local MAX_SHOWN = 4
 local MAX_WAITING = 20
 
-local COLORS = {
-    open = { 0.04, 0.80, 0.28 },
-    soon = { 1.00, 0.38, 0.02 },
-    info = { 0.06, 0.42, 0.95 },
-    danger = { 0.90, 0.03, 0.03 },
-}
-
 local widget = nil
-local cards = {} -- Each is { frame, title, text, shown_at }.
+local cards = {} -- Each also has a shown_at while it's on screen.
 local waiting = {}
 
-local function color(values, alpha)
-    return { R = values[1], G = values[2], B = values[3], A = alpha or 1 }
-end
-
-local function add_text(tree, list, size, font_path, values)
-    local text = Panel.create("TextBlock", tree)
-    local font = Panel.find_asset(font_path)
-    if font then text.Font.FontObject = font end
-    text.Font.Size = size
-    text:SetColorAndOpacity({ SpecifiedColor = color(values), ColorUseRule = 0 })
-    list:AddChildToVerticalBox(text)
-    return text
-end
-
--- A dark box with a colored line on its left side.
+-- A colored tag and the rival's name, the message, and a bar that runs out.
 local function add_card(tree, list)
-    local card = { frame = Panel.create("Border", tree) }
-    card.frame:SetPadding({ Left = 4, Top = 0, Right = 0, Bottom = 0 })
-    local slot = list:AddChildToVerticalBox(card.frame)
-    slot:SetHorizontalAlignment(ALIGN_RIGHT)
-    slot:SetPadding({ Left = 0, Top = 0, Right = 0, Bottom = 8 })
+    local size = config.font_size
+    local card = {
+        stripe = UI.box(tree, "open"),
+        tag_text = UI.text(tree, "title", size - 4),
+        title = UI.text(tree, "title", size + 1),
+        text = UI.text(tree, "body", size),
+        life = UI.box(tree, "open", 0.8),
+    }
+    card.tag = UI.box(tree, "open", 1, card.tag_text, { 6, 1, 6, 2 })
+    card.life.object:SetRenderTransformPivot({ X = 0, Y = 0 })
 
-    local background = Panel.create("Border", tree)
-    background:SetBrushColor({ R = 0.004, G = 0.004, B = 0.007, A = 0.95 })
-    background:SetPadding({ Left = 14, Top = 8, Right = 16, Bottom = 10 })
-    card.frame:SetContent(background)
+    local heading = UI.row(tree)
+    UI.add(heading, card.title, { fill = true, v = UI.CENTER })
+    UI.add(heading, card.tag, { left = 10, v = UI.CENTER })
+    local lines = UI.column(tree)
+    UI.add(lines, heading)
+    UI.add(lines, card.text, { top = 4 })
+    local line = UI.row(tree)
+    UI.add(line, UI.sized(tree, 4, nil, card.stripe), { v = UI.FILL })
+    UI.add(line, lines, { left = 12, top = 9, right = 12, bottom = 10, fill = true })
+    local column = UI.column(tree)
+    UI.add(column, line)
+    UI.add(column, UI.sized(tree, nil, 2, card.life))
 
-    local lines = Panel.create("VerticalBox", tree)
-    background:SetContent(lines)
-    card.title = add_text(tree, lines, config.font_size + 1, TITLE_FONT, { 0.80, 0.80, 0.82 })
-    card.text = add_text(tree, lines, config.font_size, BODY_FONT, { 0.60, 0.60, 0.63 })
-    card.frame:SetVisibility(COLLAPSED)
+    card.box = UI.box(tree, "ink", 0.95, UI.sized(tree, WIDTH, nil, column))
+    UI.show(card.box, false)
+    UI.add(list, card.box, { bottom = 8, h = UI.RIGHT })
     return card
 end
 
 local function build()
-    local game_instance = FindFirstOf("GameInstance")
-    if not game_instance:IsValid() then error("no game instance") end
-
-    -- The name starts like the panel's, so reloading the mod removes both.
-    local name = Panel.NAME_PREFIX .. "Notify_" .. os.time() .. "_" .. math.random(100000)
-    widget = StaticConstructObject(
-        StaticFindObject("/Script/UMG.UserWidget"), game_instance, FName(name))
-    if not widget:IsValid() then error("couldn't create the notifications") end
-
-    local tree = Panel.create("WidgetTree", widget)
-    widget.WidgetTree = tree
-    local canvas = Panel.create("CanvasPanel", tree)
-    tree.RootWidget = canvas
-
-    local list = Panel.create("VerticalBox", tree)
-    local slot = canvas:AddChildToCanvas(list)
+    local tree, canvas
+    widget, tree, canvas = UI.create_screen("Notify")
+    local list = UI.column(tree)
+    local slot = canvas:AddChildToCanvas(list.object)
     slot:SetAnchors({ Minimum = { X = 1, Y = 0 }, Maximum = { X = 1, Y = 0 } })
     slot:SetAlignment({ X = 1, Y = 0 })
     slot:SetPosition({ X = -MARGIN, Y = MARGIN })
@@ -87,7 +62,7 @@ local function build()
 
     cards = {}
     for index = 1, MAX_SHOWN do cards[index] = add_card(tree, list) end
-    widget:SetVisibility(CLICK_THROUGH)
+    widget:SetVisibility(UI.CLICK_THROUGH)
     widget:AddToViewport(1050)
 end
 
@@ -97,17 +72,17 @@ end
 
 local function play_sound()
     if config.notify_sound == "" then return end
-    local sound = Panel.find_asset(config.notify_sound)
+    local sound = UI.find_asset(config.notify_sound)
     if sound then widget:PlaySound(sound) end
 end
 
 -- Shows a message, or keeps it until there's room.
--- message = { title, text, color }, with color as a name from COLORS.
+-- message = { title, text, tag, color }, with color as a name from ui.lua.
 function Notify.show(message)
     if #waiting < MAX_WAITING then waiting[#waiting + 1] = message end
 end
 
--- Forgets every message, for when a run ends.
+-- Forgets every message, for when the look changes.
 function Notify.clear()
     waiting = {}
     cards = {}
@@ -116,28 +91,40 @@ function Notify.clear()
 end
 
 local function present(card, message)
-    card.frame:SetBrushColor(color(COLORS[message.color], 0.95))
-    card.title:SetText(FText(message.title))
-    card.text:SetText(FText(message.text))
-    card.frame:SetRenderOpacity(0)
-    card.frame:SetVisibility(CLICK_THROUGH)
+    UI.paint(card.stripe, message.color)
+    UI.paint(card.tag, message.color)
+    UI.paint(card.life, message.color, 0.8)
+    UI.set_text(card.tag_text, message.tag, "ink")
+    UI.set_text(card.title, message.title, "bright")
+    UI.set_text(card.text, message.text, "muted")
+    UI.set_opacity(card.box, 0)
+    UI.show(card.box, true)
     card.shown_at = os.clock()
+end
+
+-- amount: 0 is hidden to the right, 1 is fully shown.
+local function place(card, amount)
+    if card.opacity_shown == amount then return end
+    card.opacity_shown = amount
+    UI.set_opacity(card.box, amount)
+    card.box.object:SetRenderTranslation({ X = (1 - amount) * 40, Y = 0 })
 end
 
 local function animate(card)
     local age = os.clock() - card.shown_at
     local fading = age - FADE_IN - STAY
     if fading >= FADE_OUT then
-        card.frame:SetVisibility(COLLAPSED)
+        UI.show(card.box, false)
         card.shown_at = nil
-        card.is_steady = nil
-    elseif fading > 0 then
-        card.frame:SetRenderOpacity(1 - fading / FADE_OUT)
-    elseif age < FADE_IN then
-        card.frame:SetRenderOpacity(age / FADE_IN)
-    elseif not card.is_steady then
-        card.is_steady = true
-        card.frame:SetRenderOpacity(1)
+        card.opacity_shown = nil
+        return
+    end
+    local left = math.max(0, math.min(1 - (age - FADE_IN) / STAY, 1))
+    card.life.object:SetRenderScale({ X = left, Y = 1 })
+    if fading > 0 then
+        place(card, 1 - fading / FADE_OUT)
+    else
+        place(card, 1 - (1 - math.min(age / FADE_IN, 1)) ^ 3)
     end
 end
 

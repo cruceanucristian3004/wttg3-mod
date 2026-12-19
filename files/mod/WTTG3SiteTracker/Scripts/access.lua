@@ -108,14 +108,17 @@ function Access.is_low(seconds)
     return seconds <= WARNING_SECONDS
 end
 
--- Returns a line about the current connection, as { text, color }, or nil.
+-- Returns the countdown for the current connection, or nil.
 function Access.build_alert()
     if not active_name then return nil end
-    local left, _, is_partial = Access.time_left(active_name)
+    local left, limit, is_partial = Access.time_left(active_name)
     if not left then return nil end
     return {
-        text = string.format("CONNECTED TO %s: %s%s left", active_name,
-            is_partial and "up to " or "", Access.format(left)),
+        title = "CONNECTED TO",
+        name = active_name,
+        note = is_partial and "up to" or "time left",
+        time = Access.format(left),
+        remaining = limit > 0 and math.min(left / limit, 1) or 0,
         color = Access.is_low(left) and "soon" or "info",
     }
 end

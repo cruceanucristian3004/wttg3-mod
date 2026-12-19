@@ -1,45 +1,32 @@
--- Draws and animates the panel with the game's own UI system (UMG).
---
--- Calls into the game are slow, so this file avoids them where it can:
--- the panel is built ahead of time in small steps, and each UI piece is kept
--- as a "node" that remembers its last values, so only changes are sent.
+-- Draws and animates the panel. It's built ahead of time in small steps, so
+-- opening it doesn't make the game stutter.
 local config = require("config")
 local Game = require("game")
+local UI = require("ui")
 
 local Panel = {}
 
-local NAME_PREFIX = "WTTG3SiteTracker_"
 -- The sites use two sections, the VirtMesh tiers three and the settings four.
 local SECTION_ROWS = { 25, 25, 15, 15 }
 local NOTE_COUNT = 5
-local CLICK_THROUGH, COLLAPSED = 3, 1
-local ALIGN_LEFT, ALIGN_CENTER = 1, 2
-local PADDING = 16
-
-local FONTS = {
-    title = "/Game/Fonts/Orbitron-Bold_Font",
-    clock = "/Game/Fonts/digital7_Font",
-    body = "/Game/Fonts/ShareTechMono-Regular_Font",
-}
+local FOOTER_KEYS = 3
+local QUARTERS = 4
+local QUARTER_GAP = 3
+local STRIPE_WIDTH = 3
+local TIP_WIDTH = 3
 
 -- Seconds
 local OPEN_TIME, CLOSE_TIME = 0.22, 0.14
 local ROW_FADE_TIME, ROW_DELAY = 0.15, 0.012
-
-local COLORS = {
-    bright = { 0.80, 0.80, 0.82 },
-    muted = { 0.45, 0.45, 0.48 },
-    dim = { 0.22, 0.22, 0.25 },
-    info = { 0.06, 0.42, 0.95 },
-    open = { 0.04, 0.80, 0.28 },
-    soon = { 1.00, 0.38, 0.02 },
-    closed = { 0.42, 0.06, 0.06 },
-}
+local DECODE_TIME, DECODE_STEP = 0.45, 0.04
 
 local widget = nil
 local tree = nil
 local ui = {}
-local fonts = {}
+local title_text = ""
+local decoded_title = nil -- The last title that was animated.
+local decode_start = nil
+local last_decode_step = -1
 local phase = "hidden" -- hidden, opening, open or closing
 local phase_start = 0
 local fit_failed = false
@@ -47,216 +34,234 @@ local animations_failed = false
 local skip_next_animation = false
 
 ----------------------------------------------------------------------
--- Nodes: UI pieces that remember their last values
-----------------------------------------------------------------------
-
-local classes = {}
-
-local function to_color(name, alpha)
-    local c = name == "accent" and config.accent or COLORS[name]
-    return { R = c[1], G = c[2], B = c[3], A = alpha or 1.0 }
-end
-
-local function create(class_name, outer)
-    local class = classes[class_name]
-    if not class or not class:IsValid() then
-        class = StaticFindObject("/Script/UMG." .. class_name)
-        classes[class_name] = class
-    end
-    local object = StaticConstructObject(class, outer)
-    if not object:IsValid() then error("couldn't create " .. class_name) end
-    return object
-end
-
-local function create_node(class_name)
-    return { object = create(class_name, tree) }
-end
-
-local function show(node, visible)
-    if node.visible == visible then return end
-    node.visible = visible
-    node.object:SetVisibility(visible and CLICK_THROUGH or COLLAPSED)
-end
-
-local function set_opacity(node, opacity)
-    if node.opacity == opacity then return end
-    node.opacity = opacity
-    node.object:SetRenderOpacity(opacity)
-end
-
-local function set_text(node, value, color_name)
-    if node.value ~= value then
-        node.value = value
-        node.object:SetText(FText(value))
-    end
-    if node.color ~= color_name then
-        node.color = color_name
-        node.object:SetColorAndOpacity({
-            SpecifiedColor = to_color(color_name), ColorUseRule = 0,
-        })
-    end
-end
-
--- Shows the text, or hides the node if there's nothing to show.
-local function set_optional_text(node, value, color_name)
-    local has_text = value ~= nil and value ~= ""
-    if has_text then set_text(node, value, color_name) end
-    show(node, has_text)
-end
-
-----------------------------------------------------------------------
 -- Building
 ----------------------------------------------------------------------
 
--- Finds a game asset, loading it if needed. Returns nil if it's missing.
-local function find_asset(path)
-    local full_path = path .. "." .. path:match("([^/]+)$")
-    local ok, asset = pcall(function()
-        local found = StaticFindObject(full_path)
-        for _, form in ipairs({ path, full_path }) do
-            if found:IsValid() then break end
-            LoadAsset(form)
-            found = StaticFindObject(full_path)
-        end
-        return found
-    end)
-    if ok and asset:IsValid() then return asset end
-    return nil
+-- A thin bar that fills from the left, with a bright end.
+local function create_bar(height)
+    local line = UI.row(tree)
+    local bar = { fill = UI.box(tree, "open", 0.55), tip = UI.box(tree, "open") }
+    bar.fill_size = UI.sized(tree, 0, height, bar.fill)
+    bar.tip_size = UI.sized(tree, TIP_WIDTH, height, bar.tip)
+    UI.add(line, bar.fill_size)
+    UI.add(line, bar.tip_size)
+    bar.track = UI.box(tree, "track", 1, line)
+    return bar
 end
 
-local function create_text(size, font)
-    local node = create_node("TextBlock")
-    if font then node.object.Font.FontObject = font end
-    node.object.Font.Size = size
-    return node
+-- amount goes from 0 to 1, and width is the bar's full width.
+local function set_bar(bar, amount, width, color)
+    UI.paint(bar.fill, color, 0.55)
+    UI.paint(bar.tip, color)
+    UI.set_width(bar.fill_size, math.max(math.floor((width - TIP_WIDTH) * amount + 0.5), 0))
 end
 
-local function create_box(color_name, alpha)
-    local box = create("Border", tree)
-    box:SetBrushColor(to_color(color_name, alpha))
-    box:SetPadding({ Left = 0, Top = 0, Right = 0, Bottom = 0 })
-    return box
-end
-
-local function add_to_list(list, child, top, bottom)
-    local slot = list:AddChildToVerticalBox(child)
-    slot:SetPadding({ Left = 0, Top = top or 0, Right = 0, Bottom = bottom or 0 })
-    return slot
-end
-
--- Adds a left text that fills the line, and a right text.
-local function create_split_line(left, right)
-    local line = create("HorizontalBox", tree)
-    local left_slot = line:AddChildToHorizontalBox(left.object)
-    left_slot:SetSize({ Value = 1.0, SizeRule = 1 })
-    left_slot:SetVerticalAlignment(ALIGN_CENTER)
-    line:AddChildToHorizontalBox(right.object):SetVerticalAlignment(ALIGN_CENTER)
-    return line
-end
-
-local function create_divider(list)
-    local height = create("SizeBox", tree)
-    height:SetHeightOverride(1)
-    height:SetContent(create_box("accent", 0.55))
-    add_to_list(list, height, 8, 2)
-end
-
--- One site: name and time, with a bar showing how much of its window is left.
+-- One line of a section: a colored stripe, a name with a small detail, and on
+-- the right a label and a big number with its unit. A bar can go underneath.
 local function add_row(section)
+    local size = config.font_size
     local row = {
-        box = create_node("VerticalBox"),
-        left = create_text(config.font_size, fonts.body),
-        right = create_text(config.font_size, fonts.body),
-        bar = create_box("open", 0.9),
-        bar_size = create_node("SizeBox"),
+        stripe = UI.box(tree, "dim"),
+        name = UI.text(tree, "body", size),
+        detail = UI.text(tree, "body", size - 3),
+        label = UI.text(tree, "body", size - 2),
+        number = UI.text(tree, "digits", size + 6),
+        unit = UI.text(tree, "body", size - 3),
+        bar = create_bar(2),
     }
-    add_to_list(row.box.object, create_split_line(row.left, row.right))
-    row.bar_size.object:SetHeightOverride(2)
-    row.bar_size.object:SetContent(row.bar)
-    add_to_list(row.box.object, row.bar_size.object, 1):SetHorizontalAlignment(ALIGN_LEFT)
+    local names = UI.row(tree)
+    UI.add(names, row.name, { v = UI.CENTER })
+    UI.add(names, row.detail, { left = 8, v = UI.CENTER })
 
-    show(row.box, false)
-    add_to_list(section.list, row.box.object, 1, 1)
+    local line = UI.row(tree)
+    UI.add(line, UI.sized(tree, STRIPE_WIDTH, nil, row.stripe), { v = UI.FILL })
+    UI.add(line, names, { left = 9, fill = true, v = UI.CENTER })
+    UI.add(line, row.label, { left = 6, right = 7, v = UI.CENTER })
+    UI.add(line, row.number, { v = UI.CENTER })
+    UI.add(line, row.unit, { left = 3, right = 7, v = UI.CENTER })
+
+    local column = UI.column(tree)
+    UI.add(column, UI.sized(tree, nil, math.floor(size * 1.5 + 4), line))
+    UI.add(column, row.bar.track)
+    row.box = UI.box(tree, "ink", 0, column)
+    UI.show(row.box, false)
+    UI.add(section.list, row.box, { top = 1, bottom = 1 })
     section.rows[#section.rows + 1] = row
 end
 
+-- A heading: a solid label, the number of lines, and a line to the right edge.
 local function create_section(list)
     local section = {
         rows = {},
-        heading = create_text(config.font_size, fonts.title),
-        list = create("VerticalBox", tree),
+        title = UI.text(tree, "title", config.font_size - 3),
+        count = UI.text(tree, "digits", config.font_size + 4),
+        rule = UI.box(tree, "dim", 0.35),
+        list = UI.column(tree),
+        heading = UI.row(tree),
     }
-    add_to_list(list, section.heading.object, 8, 3)
-    add_to_list(list, section.list)
+    section.tag = UI.box(tree, "accent", 1, section.title, { 8, 2, 8, 3 })
+    UI.add(section.heading, section.tag, { v = UI.CENTER })
+    UI.add(section.heading, section.count, { left = 8, v = UI.CENTER })
+    UI.add(section.heading, UI.sized(tree, nil, 1, section.rule),
+        { left = 8, fill = true, v = UI.CENTER })
+    UI.add(list, section.heading, { top = 11, bottom = 3 })
+    UI.add(list, section.list)
     return section
 end
 
+-- A block of text with a title and a colored stripe.
 local function create_note(list)
-    local note = create_text(math.max(config.font_size - 2, 8), fonts.body)
-    note.object:SetAutoWrapText(true)
-    add_to_list(list, note.object, 7)
+    local note = {
+        stripe = UI.box(tree, "dim"),
+        title = UI.text(tree, "title", config.font_size - 4),
+        text = UI.text(tree, "body", config.font_size - 2),
+    }
+    note.text.object:SetAutoWrapText(true)
+    local lines = UI.column(tree)
+    UI.add(lines, note.title, { bottom = 2 })
+    UI.add(lines, note.text)
+    local line = UI.row(tree)
+    UI.add(line, UI.sized(tree, STRIPE_WIDTH, nil, note.stripe), { v = UI.FILL })
+    UI.add(line, lines, { left = 9, top = 5, right = 8, bottom = 6, fill = true })
+    note.box = UI.box(tree, "ink", 0, line)
+    UI.show(note.box, false)
+    UI.add(list, note.box, { top = 7 })
     return note
 end
 
--- Builds everything except the site rows, which are added later.
+-- The in-game hour as four quarters, because sites open and close with them.
+local function create_hour(list)
+    local hour = { quarters = {}, box = UI.row(tree) }
+    hour.width = (config.width - QUARTER_GAP * (QUARTERS - 1)) / QUARTERS
+    for index = 1, QUARTERS do
+        local quarter = {
+            bar = create_bar(5),
+            name = string.format(":%02d", (index - 1) * 15),
+            label = UI.text(tree, "body", config.font_size - 4),
+        }
+        local column = UI.column(tree)
+        UI.add(column, quarter.bar.track)
+        UI.add(column, quarter.label, { top = 2 })
+        UI.add(hour.box, UI.sized(tree, hour.width, nil, column),
+            { left = index > 1 and QUARTER_GAP or 0 })
+        hour.quarters[index] = quarter
+    end
+    UI.add(list, hour.box, { top = 8 })
+    return hour
+end
+
+-- The countdown for a mounted computer.
+local function create_alert(list)
+    local alert = {
+        title = UI.text(tree, "title", config.font_size - 4),
+        name = UI.text(tree, "body", config.font_size),
+        note = UI.text(tree, "body", config.font_size - 3),
+        time = UI.led(tree, config.font_size + 14),
+        bar = create_bar(3),
+    }
+    local names = UI.column(tree)
+    UI.add(names, alert.title)
+    UI.add(names, alert.name, { top = 1 })
+    local line = UI.row(tree)
+    UI.add(line, names, { left = 12, fill = true, v = UI.CENTER })
+    UI.add(line, alert.note, { right = 7, v = UI.CENTER })
+    UI.add(line, alert.time, { right = 10, v = UI.CENTER })
+    local column = UI.column(tree)
+    UI.add(column, line, { top = 4, bottom = 4 })
+    UI.add(column, alert.bar.track)
+    alert.box = UI.box(tree, "info", 0.12, column)
+    UI.show(alert.box, false)
+    UI.add(list, alert.box, { top = 8 })
+    return alert
+end
+
+local function create_header(list)
+    local size = config.font_size
+    ui.light = UI.box(tree, "accent")
+    ui.title = UI.text(tree, "heavy", size + 5)
+    ui.subtitle = UI.text(tree, "body", size - 2)
+    ui.clock = UI.led(tree, size + 20)
+    ui.clock_note = UI.text(tree, "body", size - 4)
+
+    local title = UI.row(tree)
+    UI.add(title, UI.sized(tree, 8, 8, ui.light), { right = 8, v = UI.CENTER })
+    UI.add(title, ui.title, { v = UI.CENTER })
+    local left = UI.column(tree)
+    UI.add(left, title)
+    UI.add(left, ui.subtitle, { top = 3 })
+    local right = UI.column(tree)
+    UI.add(right, ui.clock, { h = UI.RIGHT })
+    UI.add(right, ui.clock_note, { h = UI.RIGHT })
+
+    local line = UI.row(tree)
+    UI.add(line, left, { fill = true, v = UI.CENTER })
+    UI.add(line, right, { left = 10, v = UI.CENTER })
+    UI.add(list, line)
+end
+
+-- The keys that work right now, and the version.
+local function create_footer(list)
+    local footer = { keys = {}, box = UI.row(tree) }
+    for index = 1, FOOTER_KEYS do
+        local key = { box = UI.row(tree), label = UI.text(tree, "body", config.font_size - 3) }
+        local cap
+        key.cap, cap = UI.key_cap(tree, config.font_size - 3)
+        UI.add(key.box, cap, { v = UI.CENTER })
+        UI.add(key.box, key.label, { left = 5, right = 14, v = UI.CENTER })
+        UI.show(key.box, false)
+        UI.add(footer.box, key.box, { v = UI.CENTER })
+        footer.keys[index] = key
+    end
+    footer.version = UI.text(tree, "body", config.font_size - 3)
+    UI.add(footer.box, footer.version, { fill = true, h = UI.RIGHT, v = UI.CENTER })
+    UI.add(list, UI.sized(tree, nil, 1, UI.box(tree, "dim", 0.35)), { top = 11 })
+    UI.add(list, footer.box, { top = 8 })
+    return footer
+end
+
+-- Builds the top of the panel, and lists the steps that build the rest.
+-- The rows are added after that.
 local function build_frame()
-    local game_instance = FindFirstOf("GameInstance")
-    if not game_instance:IsValid() then error("no game instance") end
-    for name, path in pairs(FONTS) do fonts[name] = find_asset(path) end
-
-    -- The name must be unique: reusing one would replace a live widget.
-    local name = NAME_PREFIX .. os.time() .. "_" .. math.random(100000)
-    widget = StaticConstructObject(
-        StaticFindObject("/Script/UMG.UserWidget"), game_instance, FName(name))
-    if not widget:IsValid() then error("couldn't create the panel") end
-
-    tree = create("WidgetTree", widget)
-    widget.WidgetTree = tree
-    local canvas = create("CanvasPanel", tree)
-    tree.RootWidget = canvas
-
-    -- The accent box shows around the dark background as a border.
+    local canvas
+    widget, tree, canvas = UI.create_screen("Panel")
     ui = {}
-    ui.frame = { object = create_box("accent", 0.9) }
-    ui.frame.object:SetPadding({ Left = 3, Top = 1, Right = 1, Bottom = 1 })
+    local list = UI.column(tree)
+    ui.frame = UI.framed(tree, UI.sized(tree, config.width, nil, list),
+        { 15, 12, 15, 13 }, config.opacity / 100)
     ui.frame.object:SetRenderTransformPivot({ X = 0, Y = 0 })
-    local slot = canvas:AddChildToCanvas(ui.frame.object)
-    slot:SetPosition({ X = config.x, Y = config.y })
-    ui.slot = slot
-    slot:SetAutoSize(true)
+    ui.slot = canvas:AddChildToCanvas(ui.frame.object)
+    ui.slot:SetPosition({ X = config.x, Y = config.y })
+    ui.slot:SetAutoSize(true)
 
-    local background = create("Border", tree)
-    background:SetBrushColor({ R = 0.004, G = 0.004, B = 0.007, A = config.opacity / 100 })
-    background:SetPadding({ Left = PADDING, Top = 10, Right = PADDING, Bottom = 14 })
-    ui.frame.object:SetContent(background)
-
-    local size_box = create("SizeBox", tree)
-    size_box:SetWidthOverride(config.width)
-    background:SetContent(size_box)
-    local list = create("VerticalBox", tree)
-    size_box:SetContent(list)
-
-    ui.title = create_text(config.font_size + 6, fonts.title)
-    ui.clock = create_text(config.font_size + 16, fonts.clock)
-    add_to_list(list, create_split_line(ui.title, ui.clock))
-    ui.subtitle = create_text(math.max(config.font_size - 2, 8), fonts.body)
-    add_to_list(list, ui.subtitle.object)
-    ui.alert = create_text(config.font_size, fonts.body)
-    add_to_list(list, ui.alert.object, 4)
-    create_divider(list)
-
-    ui.sections = {}
-    for index = 1, #SECTION_ROWS do ui.sections[index] = create_section(list) end
-    ui.notes = {}
-    for index = 1, NOTE_COUNT do ui.notes[index] = create_note(list) end
+    create_header(list)
+    ui.sections, ui.notes = {}, {}
+    ui.steps = {
+        function() ui.hour = create_hour(list) end,
+        function() ui.alert = create_alert(list) end,
+    }
+    local function add_step(step) ui.steps[#ui.steps + 1] = step end
+    for index = 1, #SECTION_ROWS do
+        add_step(function() ui.sections[index] = create_section(list) end)
+    end
+    for index = 1, NOTE_COUNT do
+        add_step(function() ui.notes[index] = create_note(list) end)
+    end
+    add_step(function() ui.footer = create_footer(list) end)
 
     widget:AddToViewport(1000)
-    widget:SetVisibility(COLLAPSED)
+    widget:SetVisibility(UI.COLLAPSED)
     phase = "hidden"
 end
 
 local function exists()
     return widget ~= nil and widget:IsValid() and widget:IsInViewport()
+end
+
+-- Runs the next step from build_frame. Returns false once they're all done.
+local function build_next()
+    local step = table.remove(ui.steps, 1)
+    if step then step() end
+    return step ~= nil
 end
 
 -- Does one small piece of the building work, so the game doesn't stutter.
@@ -266,30 +271,26 @@ function Panel.prepare_step()
         build_frame()
         return false
     end
+    if build_next() then return false end
     for index, section in ipairs(ui.sections) do
         if #section.rows < SECTION_ROWS[index] then
             add_row(section)
             return false
         end
     end
-    if config.open_sound ~= "" then find_asset(config.open_sound) end
+    if config.open_sound ~= "" then UI.find_asset(config.open_sound) end
     return true
 end
-
--- Shared with the intro and the notifications.
-Panel.NAME_PREFIX = NAME_PREFIX
-Panel.create = create
-Panel.find_asset = find_asset
 
 function Panel.exists()
     return exists()
 end
 
--- Removes panels left behind when the mod is reloaded.
+-- Removes widgets left behind when the mod is reloaded.
 function Panel.remove_old()
     for _, object in ipairs(FindAllOf("UserWidget") or {}) do
         if object:IsValid()
-            and object:GetFName():ToString():find(NAME_PREFIX, 1, true) == 1 then
+            and object:GetFName():ToString():find(UI.NAME_PREFIX, 1, true) == 1 then
             object:RemoveFromParent()
         end
     end
@@ -299,30 +300,100 @@ end
 -- Content
 ----------------------------------------------------------------------
 
-local function update_row(row, site)
-    row.shown = site ~= nil
-    row.pulses = site ~= nil and site.color == "soon"
-    if site then
-        local name_color = site.name_color or (site.is_open and "bright" or "dim")
-        set_text(row.left, site.name, name_color)
-        set_text(row.right, site.label, site.color)
-        local has_bar = site.remaining ~= nil and config.show_bars
-        if has_bar then
-            if row.bar_color ~= site.color then
-                row.bar_color = site.color
-                row.bar:SetBrushColor(to_color(site.color, 0.9))
-            end
-            local width = math.max(config.width * site.remaining, 2)
-            if row.bar_width ~= width then
-                row.bar_width = width
-                row.bar_size.object:SetWidthOverride(width)
-            end
+local function animations_on()
+    return config.animations and not animations_failed
+end
+
+-- See Panel.update for what a line holds.
+local function update_row(row, line)
+    row.shown = line ~= nil
+    row.pulses = line ~= nil and line.color == "soon" and not line.is_selected
+    if line then
+        local name_color = line.name_color or (line.is_open and "bright" or "muted")
+        UI.set_text(row.name, line.name, name_color)
+        UI.set_optional_text(row.detail, line.detail, "dim")
+        UI.set_optional_text(row.label, line.label, line.label_color or "dim")
+        UI.set_optional_text(row.number, line.number, line.color)
+        UI.set_optional_text(row.unit, line.unit, "dim")
+        UI.paint(row.stripe, line.color, line.is_open and 1 or 0.6)
+        if line.is_selected then
+            UI.paint(row.box, "accent", 0.22)
+        else
+            UI.paint(row.box, line.color, line.is_open and 0.07 or 0)
         end
-        show(row.bar_size, has_bar)
-        local is_animated = row.pulses and config.animations
-        if phase == "open" and not is_animated then set_opacity(row.box, 1) end
+
+        local has_bar = line.remaining ~= nil and (config.show_bars or line.always_show_bar == true)
+        if has_bar then set_bar(row.bar, line.remaining, config.width, line.color) end
+        UI.show(row.bar.track, has_bar)
+        if phase == "open" and not (row.pulses and animations_on()) then
+            UI.set_opacity(row.box, 1)
+        end
     end
-    show(row.box, site ~= nil)
+    UI.show(row.box, line ~= nil)
+end
+
+local function update_section(section, content, max_rows)
+    local lines = content and content.lines or {}
+    UI.show(section.heading, content ~= nil)
+    if content then
+        UI.set_text(section.title, content.title, "ink")
+        UI.paint(section.tag, content.color)
+        UI.paint(section.rule, content.color, 0.35)
+        UI.set_optional_text(section.count, content.count, content.color)
+    end
+    while #section.rows < math.min(#lines, max_rows) do add_row(section) end
+    for index, row in ipairs(section.rows) do update_row(row, lines[index]) end
+end
+
+local function update_note(note, content)
+    note.pulses = content ~= nil and content.is_warning == true
+    if content then
+        UI.set_optional_text(note.title, content.title, content.color)
+        UI.set_text(note.text, content.text, content.text_color or "muted")
+        UI.paint(note.stripe, content.color)
+        UI.paint(note.box, content.color, content.is_warning and 0.14 or 0.05)
+    end
+    if not (note.pulses and animations_on()) then UI.set_opacity(note.title, 1) end
+    UI.show(note.box, content ~= nil)
+end
+
+-- minute is nil when the time is unknown. Without an exact minute, the whole
+-- quarter is lit.
+local function update_hour(minute, is_exact)
+    UI.show(ui.hour.box, minute ~= nil)
+    if not minute then return end
+    local current = minute // 15 + 1
+    for index, quarter in ipairs(ui.hour.quarters) do
+        local is_now = index == current
+        local amount = index < current and 1 or 0
+        if is_now then amount = is_exact and (minute % 15) / 15 or 1 end
+        set_bar(quarter.bar, amount, ui.hour.width, is_now and "accent" or "dim")
+        UI.show(quarter.bar.tip_size, is_now)
+        UI.set_text(quarter.label, quarter.name, is_now and "bright" or "dim")
+    end
+end
+
+local function update_alert(alert)
+    UI.show(ui.alert.box, alert ~= nil)
+    if not alert then return end
+    UI.set_text(ui.alert.title, alert.title, alert.color)
+    UI.set_text(ui.alert.name, alert.name, "bright")
+    UI.set_optional_text(ui.alert.note, alert.note, "muted")
+    UI.set_led(ui.alert.time, alert.time, alert.color)
+    UI.paint(ui.alert.box, alert.color, 0.12)
+    set_bar(ui.alert.bar, alert.remaining, config.width, alert.color)
+end
+
+local function update_footer(footer)
+    for index, key in ipairs(ui.footer.keys) do
+        local content = footer.keys[index]
+        if content then
+            UI.set_text(key.cap, content.key, "bright")
+            UI.set_text(key.label, content.label, "muted")
+        end
+        UI.show(key.box, content ~= nil)
+    end
+    UI.set_text(ui.footer.version, footer.version, "dim")
 end
 
 -- Shrinks the panel if it would run off the bottom of the screen.
@@ -347,36 +418,46 @@ local function fit_to_screen()
     end
 end
 
--- Checks the size again for a moment, for when the page has just changed.
+-- Makes the title decode itself.
+local function start_decoding()
+    decoded_title = title_text
+    decode_start = animations_on() and os.clock() or nil
+    last_decode_step = -1
+end
+
+-- Call after showing another page. The size is checked again for a moment.
 local fit_until = 0
 function Panel.page_changed()
     fit_until = os.clock() + 0.3
+    if title_text ~= decoded_title then start_decoding() end
 end
 
--- view = { title, clock, subtitle, alert = { text, color },
---          sections = { { title, color, sites } },
---          notes = { { text, color } } }
+-- view = { title, subtitle, clock, clock_note, minute, is_minute_exact,
+--          alert = { title, name, note, time, remaining, color },
+--          sections = { { title, count, color, lines } },
+--          notes = { { title, text, color, text_color, is_warning } },
+--          footer = { keys = { { key, label } }, version } }
+-- Each section line = { name, detail, label, number, unit, color, name_color,
+--          label_color, is_open, is_selected, remaining, always_show_bar }
 function Panel.update(view)
     if not exists() then build_frame() end
-    set_text(ui.title, view.title or "SITE TRACKER", "accent")
-    set_text(ui.clock, view.clock or "", "bright")
-    set_optional_text(ui.subtitle, view.subtitle, "dim")
-    local alert = view.alert
-    set_optional_text(ui.alert, alert and alert.text, alert and alert.color)
+    while build_next() do end
+    title_text = view.title
+    if not decode_start then UI.set_text(ui.title, title_text, "accent") end
+    UI.set_optional_text(ui.subtitle, view.subtitle, "muted")
+    if view.clock then UI.set_led(ui.clock, view.clock, "bright") end
+    UI.show(ui.clock, view.clock ~= nil)
+    UI.set_optional_text(ui.clock_note, view.clock_note, "dim")
+    update_hour(view.minute, view.is_minute_exact)
+    update_alert(view.alert)
 
     for index, section in ipairs(ui.sections) do
-        local content = view.sections and view.sections[index]
-        local sites = content and content.sites or {}
-        set_optional_text(section.heading, content and content.title, content and content.color)
-        while #section.rows < math.min(#sites, SECTION_ROWS[index]) do add_row(section) end
-        for row_index, row in ipairs(section.rows) do
-            update_row(row, sites[row_index])
-        end
+        update_section(section, view.sections and view.sections[index], SECTION_ROWS[index])
     end
-    for index, node in ipairs(ui.notes) do
-        local note = view.notes and view.notes[index]
-        set_optional_text(node, note and note.text, note and note.color)
+    for index, note in ipairs(ui.notes) do
+        update_note(note, view.notes and view.notes[index])
     end
+    update_footer(view.footer)
 
     if phase == "open" then fit_to_screen() end
     -- Also covers a panel that was rebuilt while it was open.
@@ -394,7 +475,7 @@ end
 
 -- amount: 0 is hidden to the left, 1 is fully shown.
 local function place(amount)
-    set_opacity(ui.frame, amount)
+    UI.set_opacity(ui.frame, amount)
     ui.frame.object:SetRenderTranslation({ X = (amount - 1) * 48, Y = 0 })
 end
 
@@ -410,13 +491,11 @@ local function for_each_shown_row(action)
     end
 end
 
-local function animations_on()
-    return config.animations and not animations_failed
-end
-
 -- Stops animating for good, so the panel can't get stuck halfway.
 function Panel.disable_animations()
     animations_failed = true
+    decode_start = nil
+    if exists() and title_text ~= "" then UI.set_text(ui.title, title_text, "accent") end
 end
 
 -- Changes the position without drawing the panel again.
@@ -437,9 +516,10 @@ function Panel.open()
     skip_next_animation = false
     local start = animate and 0 or 1
     place(start)
-    for_each_shown_row(function(row) set_opacity(row.box, start) end)
+    for_each_shown_row(function(row) UI.set_opacity(row.box, start) end)
+    if animate then start_decoding() end
     set_phase(animate and "opening" or "open")
-    widget:SetVisibility(CLICK_THROUGH)
+    widget:SetVisibility(UI.CLICK_THROUGH)
 end
 
 function Panel.close()
@@ -448,9 +528,53 @@ function Panel.close()
     elseif animations_on() and phase ~= "hidden" then
         set_phase("closing")
     else
-        widget:SetVisibility(COLLAPSED)
+        widget:SetVisibility(UI.COLLAPSED)
         phase = "hidden"
     end
+end
+
+local function animate_title()
+    if not decode_start then return end
+    local elapsed = os.clock() - decode_start
+    if elapsed >= DECODE_TIME then
+        decode_start = nil
+        UI.set_text(ui.title, title_text, "accent")
+        return
+    end
+    local step = math.floor(elapsed / DECODE_STEP)
+    if step ~= last_decode_step then
+        last_decode_step = step
+        UI.set_text(ui.title, UI.decode(title_text, elapsed / DECODE_TIME), "accent")
+    end
+end
+
+local function animate_opening(elapsed)
+    -- The panel's size is only known once it's on screen.
+    fit_to_screen()
+    local t = math.min(elapsed / OPEN_TIME, 1)
+    place(1 - (1 - t) ^ 3)
+    local finished = t >= 1
+    for_each_shown_row(function(row, position)
+        local fade = (elapsed - position * ROW_DELAY) / ROW_FADE_TIME
+        fade = math.max(0, math.min(fade, 1))
+        UI.set_opacity(row.box, fade)
+        if fade < 1 then finished = false end
+    end)
+    if finished then set_phase("open") end
+end
+
+local function animate_open(elapsed)
+    local pulse = 0.82 + 0.18 * math.sin(elapsed * 5)
+    for_each_shown_row(function(row)
+        if row.pulses then UI.set_opacity(row.box, pulse) end
+    end)
+    for _, note in ipairs(ui.notes) do
+        if note.pulses then UI.set_opacity(note.title, pulse) end
+    end
+    for _, quarter in ipairs(ui.hour.quarters) do
+        if quarter.bar.tip_size.visible then UI.set_opacity(quarter.bar.tip_size, pulse) end
+    end
+    UI.set_opacity(ui.light, elapsed % 1 < 0.6 and 1 or 0.15)
 end
 
 -- Called every frame on the game thread.
@@ -458,39 +582,26 @@ function Panel.animate()
     if phase == "hidden" or not exists() then return end
     local elapsed = os.clock() - phase_start
     if phase == "open" and os.clock() < fit_until then fit_to_screen() end
+    animate_title()
 
     if phase == "opening" then
-        -- The panel's size is only known once it's on screen.
-        fit_to_screen()
-        local t = math.min(elapsed / OPEN_TIME, 1)
-        place(1 - (1 - t) ^ 3)
-        local finished = t >= 1
-        for_each_shown_row(function(row, position)
-            local fade = (elapsed - position * ROW_DELAY) / ROW_FADE_TIME
-            fade = math.max(0, math.min(fade, 1))
-            set_opacity(row.box, fade)
-            if fade < 1 then finished = false end
-        end)
-        if finished then set_phase("open") end
+        animate_opening(elapsed)
     elseif phase == "closing" then
         local t = math.min(elapsed / CLOSE_TIME, 1)
         place(1 - t)
         if t >= 1 then
-            widget:SetVisibility(COLLAPSED)
+            widget:SetVisibility(UI.COLLAPSED)
             phase = "hidden"
         end
     elseif animations_on() then
-        local pulse = 0.70 + 0.30 * math.sin(elapsed * 5)
-        for_each_shown_row(function(row)
-            if row.pulses then set_opacity(row.box, pulse) end
-        end)
+        animate_open(elapsed)
     end
 end
 
 -- A missing sound must never stop the panel from working.
 function Panel.play_sound(path)
     if not path or path == "" or not exists() then return end
-    local sound = find_asset(path)
+    local sound = UI.find_asset(path)
     if not sound then
         Game.log("Sound not found: " .. path)
         return

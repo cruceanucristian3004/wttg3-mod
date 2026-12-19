@@ -48,6 +48,9 @@ when you leave it.
   Red      Closed
   DEAD     Fake or seized sites that never work
 
+The line under the clock is the in-game hour, split into quarters. Sites open
+and close when a new quarter starts.
+
 The panel shows the sites from the wiki you opened last, and changes when you
 open another wiki. To see all wikis at once, turn off "Only the wiki you opened
 last" in the settings.

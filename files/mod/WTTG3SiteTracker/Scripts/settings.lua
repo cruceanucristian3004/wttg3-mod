@@ -292,31 +292,54 @@ function Settings.change(direction)
     return item.effect, value, item.key
 end
 
+function Settings.footer_keys()
+    return {
+        { key = "UP/DOWN", label = "choose" },
+        { key = "LEFT/RIGHT", label = "change" },
+        { key = config.menu_key, label = "done" },
+    }
+end
+
+local function build_line(item, is_selected)
+    local line = {
+        name = item.label,
+        label = value_text(item),
+        label_color = "bright",
+        name_color = is_selected and "bright" or "muted",
+        color = is_selected and "accent" or "dim",
+        is_selected = is_selected,
+    }
+    if item.kind == "toggle" then
+        line.label_color = config[item.key] and "open" or "dim"
+    elseif item.kind == "number" then
+        local amount = (config[item.key] - item.min) / (item.max - item.min)
+        line.remaining = math.max(0, math.min(amount, 1))
+        line.always_show_bar = true
+    elseif item.kind == "action" then
+        line.label_color = "dim"
+    end
+    if is_selected and item.kind ~= "action" then line.label = "<  " .. line.label .. "  >" end
+    return line
+end
+
 -- Returns the panel's content for the settings page.
 function Settings.build_view()
     local view = {
         title = "SETTINGS",
-        clock = "",
-        subtitle = "Up/Down: choose   Left/Right: change   " .. config.menu_key .. ": done",
+        subtitle = "Changes work right away and are saved.",
         sections = {},
         notes = {},
     }
     local number = 0
     for index, section in ipairs(SECTIONS) do
-        local rows = {}
-        for row, item in ipairs(section.items) do
+        local lines = {}
+        for position, item in ipairs(section.items) do
             number = number + 1
-            local is_selected = number == selected
-            rows[row] = {
-                name = (is_selected and "> " or "  ") .. item.label,
-                label = value_text(item),
-                name_color = is_selected and "bright" or "muted",
-                color = is_selected and "soon" or "bright",
-            }
+            lines[position] = build_line(item, number == selected)
         end
-        view.sections[index] = { title = section.title, color = "accent", sites = rows }
+        view.sections[index] = { title = section.title, color = "accent", lines = lines }
     end
-    if message then view.notes[1] = { text = message, color = "open" } end
+    if message then view.notes[1] = { text = message, color = "open", text_color = "open" } end
     return view
 end
 

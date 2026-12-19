@@ -12,11 +12,11 @@ local SETTLE_SECONDS = 5
 -- What to report when one of the game's own yes/no values turns on.
 local UNLOCKS = {
     { field = "bHasUnlockedHackAbility", setting = "notify_hacker",
-      text = "got a hacker", color = "soon" },
+      tag = "HACKER", text = "got a hacker", color = "soon" },
     { field = "bHasBackdoorHacks", setting = "notify_backdoor",
-      text = "got a backdoor hack", color = "info" },
+      tag = "BACKDOOR", text = "got a backdoor hack", color = "info" },
     { field = "bHasUnlockedHitmanAbility", setting = "notify_hitman",
-      text = "can now send a hitman", color = "danger" },
+      tag = "HITMAN", text = "can now send a hitman", color = "danger" },
 }
 
 local director_id = nil
@@ -47,24 +47,25 @@ end
 
 -- Adds everything a player gained since last time to the list of events.
 local function compare(before, now, events)
-    local function add(setting, text, color)
+    local function add(setting, tag, text, color)
         Game.log("RIVAL " .. now.name .. " " .. text)
         if config[setting] then
-            events[#events + 1] = { title = now.name, text = text, color = color }
+            events[#events + 1] = { title = now.name, text = text, tag = tag, color = color }
         end
     end
     if now.keys > before.keys then
         local total = now.keys == 1 and "1 key" or now.keys .. " keys"
-        add("notify_keys", "found a key and has " .. total .. " now", "open")
+        add("notify_keys", "KEY", "found a key and has " .. total .. " now", "open")
     end
     for _, unlock in ipairs(UNLOCKS) do
         if now[unlock.field] and not before[unlock.field] then
-            add(unlock.setting, unlock.text, unlock.color)
+            add(unlock.setting, unlock.tag, unlock.text, unlock.color)
         end
     end
 end
 
--- Returns what happened since the last call, as a list of { title, text, color }.
+-- Returns what happened since the last call, as a list of
+-- { title, text, tag, color }.
 function Rivals.update()
     local events = {}
     local director = Game.run_id() and Game.live_instance("SimulationDirector")

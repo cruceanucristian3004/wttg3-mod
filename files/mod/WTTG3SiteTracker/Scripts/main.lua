@@ -9,10 +9,11 @@ local EasterEgg = require("easter_egg")
 local Intro = require("intro")
 local Notify = require("notify")
 local Rivals = require("rivals")
+local UI = require("ui")
 local VirtMesh = require("virtmesh")
 local Volume = require("volume")
 
-local VERSION = "1.9"
+local VERSION = "2.0"
 local SITE_REFRESH_SECONDS = 30
 
 -- Opening these sites starts a threat, so never present them as safe.
@@ -93,7 +94,8 @@ end
 -- Describes one timed site for the panel.
 local function describe_site(site, time)
     local entry = {
-        name = shown_wiki() and site.name or (site.name .. " " .. wiki_tag(site)),
+        name = site.name,
+        detail = not shown_wiki() and wiki_tag(site) or nil,
         label = window_label(site.window),
         is_open = false, color = "dim", minutes = 0,
     }
@@ -105,12 +107,13 @@ local function describe_site(site, time)
 
     if entry.is_open then
         local range = Game.WINDOWS[site.window]
-        entry.label = "closes in " .. entry.minutes .. " min"
+        entry.label = "closes in"
         entry.remaining = entry.minutes / (range[2] - range[1])
         if entry.minutes <= config.closing_soon_minutes then entry.color = "soon" end
     else
-        entry.label = "opens in " .. entry.minutes .. " min"
+        entry.label = "opens in"
     end
+    entry.number, entry.unit = tostring(entry.minutes), "min"
     return entry
 end
 
@@ -125,9 +128,20 @@ local function clock_text(time)
     return string.format(":%02d-:%02d", time.minute, time.minute + 14)
 end
 
+-- Adds the clock and the timeline of the hour to a page.
+local function add_time(view, time)
+    view.clock = clock_text(time)
+    if not time then return end
+    view.minute, view.is_minute_exact = time.minute, time.exact
+    if time.hours_left then view.clock_note = time.hours_left .. "h left" end
+end
+
 local function build_view()
+    local view = { title = "SITE TRACKER", notes = {} }
     if not run then
-        return { clock = "--:--", subtitle = "No run found. Load into a run first." }
+        view.clock = "--:--"
+        view.subtitle = "No run found. Load into a run first."
+        return view
     end
 
     local time = Game.read_clock()
@@ -147,27 +161,27 @@ local function build_view()
     table.sort(open, soonest_first)
     table.sort(closed, soonest_first)
 
-    local subtitle = #sites .. " working sites, " .. #dead .. " dead"
+    view.subtitle = #sites .. " working sites, " .. #dead .. " dead"
     local wiki = run.wikis[shown_wiki()]
-    if wiki then subtitle = wiki.name .. ": " .. subtitle end
-    if time and time.hours_left then
-        subtitle = subtitle .. ", " .. time.hours_left .. "h left"
-    end
+    if wiki then view.subtitle = wiki.name .. ": " .. view.subtitle end
+    add_time(view, time)
 
-    local view = { clock = clock_text(time), subtitle = subtitle, notes = {} }
+    local function section(title, color, lines)
+        return { title = title, count = tostring(#lines), color = color, lines = lines }
+    end
     if time then
-        view.sections = { { title = "OPEN NOW  " .. #open, color = "open", sites = open } }
-        if config.show_closed then
-            view.sections[2] = { title = "CLOSED  " .. #closed, color = "closed", sites = closed }
-        end
+        view.sections = { section("OPEN NOW", "open", open) }
+        if config.show_closed then view.sections[2] = section("CLOSED", "closed", closed) end
     else
-        view.sections = { { title = "OPENING TIMES", color = "bright", sites = closed } }
+        view.sections = { section("OPENING TIMES", "bright", closed) }
     end
 
-    local function add_note(title, lines, color)
+    local function add_note(title, lines, color, is_warning)
         if #lines > 0 then
             view.notes[#view.notes + 1] = {
-                text = title .. "\n" .. table.concat(lines, "\n"), color = color,
+                title = title, text = table.concat(lines, "\n"),
+                color = color, is_warning = is_warning,
+                text_color = is_warning and "bright" or nil,
             }
         end
     end
@@ -179,7 +193,7 @@ local function build_view()
         add_note("WIKIS", wikis, "bright")
     end
     if config.show_danger then
-        add_note("DANGER, DON'T OPEN", names_by_wiki(dangerous), "soon")
+        add_note("DANGER, DON'T OPEN", names_by_wiki(dangerous), "danger", true)
     end
     if config.show_always_open then
         add_note("ALWAYS OPEN", names_by_wiki(always), "open")
@@ -207,23 +221,27 @@ end
 -- allow_old skips rereading the sites, to keep opening the panel fast.
 local function refresh(allow_old)
     local ok, err = pcall(function()
-        local view, hint
+        local view
+        local keys = {}
         if page == "settings" then
-            view = Settings.build_view()
-        elseif page == "virtmesh" then
-            view, hint = VirtMesh.build_view(), config.page_key .. ": sites   "
-            view.clock = clock_text(Game.read_clock())
+            view, keys = Settings.build_view(), Settings.footer_keys()
         else
-            update_run(allow_old)
-            view = build_view()
-            hint = config.virtmesh_page and config.page_key .. ": VirtMesh   " or ""
+            if page == "virtmesh" then
+                view = VirtMesh.build_view()
+                add_time(view, Game.read_clock())
+                keys[1] = { key = config.page_key, label = "sites" }
+            else
+                update_run(allow_old)
+                view = build_view()
+                if config.virtmesh_page then
+                    keys[1] = { key = config.page_key, label = "VirtMesh" }
+                end
+            end
+            keys[#keys + 1] = { key = config.menu_key, label = "settings" }
+            keys[#keys + 1] = { key = config.toggle_key, label = "close" }
+            if config.show_access_time then view.alert = Access.build_alert() end
         end
-        if page ~= "settings" and config.show_access_time then
-            view.alert = Access.build_alert()
-        end
-        hint = hint and (hint .. config.menu_key .. ": settings   ") or ""
-        view.notes = view.notes or {}
-        table.insert(view.notes, { text = hint .. "v" .. VERSION, color = "muted" })
+        view.footer = { keys = keys, version = "v" .. VERSION }
         Panel.update(view)
     end)
     if not ok then
@@ -325,7 +343,7 @@ local function preview_volume(setting)
         if number ~= preview_number then return end
         local ok, err = pcall(function()
             -- Loading the sound first makes sure the new volume applies to it.
-            Panel.find_asset(Volume.PREVIEWS[setting])
+            UI.find_asset(Volume.PREVIEWS[setting])
             Volume.apply()
             Panel.play_sound(Volume.PREVIEWS[setting])
         end)
@@ -350,7 +368,10 @@ local function change_setting(direction)
     elseif effect == "volume" then
         preview_volume(key)
     elseif effect == "notify_test" then
-        Notify.show({ title = "Example", text = "found a key and has 3 keys now", color = "open" })
+        Notify.show({
+            title = "Example", text = "found a key and has 3 keys now",
+            tag = "KEY", color = "open",
+        })
     end
 end
 

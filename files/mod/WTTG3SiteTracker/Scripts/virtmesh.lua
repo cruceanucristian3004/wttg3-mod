@@ -116,29 +116,32 @@ end
 
 local function to_row(machine)
     local state = STATES[machine.state] or { color = "muted" }
-    local rate = machine.rate and string.format("%.2f/min", machine.rate) or "rate unknown"
-    local gpu = config.show_gpu and GPUS[machine.gpu]
-    local name = machine.name .. (gpu and ("  " .. gpu) or "")
+    local row = {
+        name = machine.name,
+        detail = config.show_gpu and GPUS[machine.gpu] or nil,
+        label = state.label,
+        label_color = state.color,
+        color = state.color,
+        is_open = machine.state ~= 0 and machine.state ~= 5,
+    }
 
     -- For a mounted computer, the time left matters more than its mining rate.
     if machine.state == MOUNTED and config.show_access_time and machine.limit then
         local left, limit = Access.time_left(machine.name, machine.limit)
-        return {
-            name = name,
-            label = "mounted, " .. Access.format(left) .. " left",
-            color = Access.is_low(left) and "soon" or state.color,
-            is_open = true,
-            remaining = limit > 0 and math.min(left / limit, 1) or nil,
-        }
+        row.color = Access.is_low(left) and "soon" or state.color
+        row.label_color = row.color
+        row.number, row.unit = Access.format(left), "left"
+        row.remaining = limit > 0 and math.min(left / limit, 1) or nil
+        return row
     end
 
-    return {
-        name = name,
-        label = rate .. (state.label and (", " .. state.label) or ""),
-        color = state.color,
-        is_open = machine.state ~= 0 and machine.state ~= 5,
-        remaining = machine.rate and math.min(machine.rate / best_guide_rate, 1) or nil,
-    }
+    if machine.rate then
+        row.number, row.unit = string.format("%.2f", machine.rate), "/min"
+        row.remaining = math.min(machine.rate / best_guide_rate, 1)
+    else
+        row.unit = "rate unknown"
+    end
+    return row
 end
 
 -- Returns the panel's content for the VirtMesh page.
@@ -169,17 +172,20 @@ function VirtMesh.build_view()
             if a.rate ~= b.rate then return (a.rate or 0) > (b.rate or 0) end
             return a.name < b.name
         end)
-        local rows = {}
-        for row, machine in ipairs(tier) do rows[row] = to_row(machine) end
-        if #rows > 0 then
-            view.sections[index] = { title = TIER_NAMES[index], color = "accent", sites = rows }
+        local lines = {}
+        for position, machine in ipairs(tier) do lines[position] = to_row(machine) end
+        if #lines > 0 then
+            view.sections[index] = {
+                title = TIER_NAMES[index], count = tostring(#lines),
+                color = "accent", lines = lines,
+            }
         end
     end
 
     if is_live then
-        view.subtitle = string.format("%d mining, %.2f DOS Coin/min in total", mining, total)
+        view.subtitle = string.format("%d mining, %.2f DOS Coin/min", mining, total)
     else
-        view.subtitle = "Open VirtMesh to see the status of your computers."
+        view.subtitle = "Open VirtMesh to see their status."
     end
     view.notes[1] = {
         text = "Rates are from an online guide. Once a computer is mining, "
