@@ -598,16 +598,9 @@ function Panel.animate()
     end
 end
 
--- A missing sound must never stop the panel from working.
-function Panel.play_sound(path)
-    if not path or path == "" or not exists() then return end
-    local sound = UI.find_asset(path)
-    if not sound then
-        Game.log("Sound not found: " .. path)
-        return
-    end
-    local ok, err = pcall(function() widget:PlaySound(sound) end)
-    if not ok then Game.log("Couldn't play the sound: " .. tostring(err)) end
+-- volume is a percentage. Without it, the tracker's own volume is used.
+function Panel.play_sound(path, volume)
+    if exists() then UI.play_sound(widget, path, volume) end
 end
 
 return Panel

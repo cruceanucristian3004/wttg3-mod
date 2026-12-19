@@ -4,6 +4,7 @@
 -- Calls into the game are slow, so each UI piece is a "node" that remembers its
 -- last values, and only changes are sent.
 local config = require("config")
+local Game = require("game")
 
 local UI = {}
 
@@ -57,6 +58,36 @@ function UI.find_asset(path)
     end)
     if ok and asset:IsValid() then return asset end
     return nil
+end
+
+----------------------------------------------------------------------
+-- Sound
+----------------------------------------------------------------------
+
+local volume_failed = false
+
+-- Plays a sound at the volume picked in the settings, or at the given one.
+-- volume is a percentage. A missing sound must never stop the mod from working.
+function UI.play_sound(widget, path, volume)
+    volume = volume or config.tracker_volume
+    if not path or path == "" or volume <= 0 then return end
+    local sound = UI.find_asset(path)
+    if not sound then
+        Game.log("Sound not found: " .. path)
+        return
+    end
+    if not volume_failed then
+        local ok, err = pcall(function()
+            local statics = StaticFindObject("/Script/Engine.Default__GameplayStatics")
+            -- After the volume: pitch, start time, concurrency, owner, is it a UI sound
+            statics:PlaySound2D(Game.local_controller(), sound, volume / 100, 1, 0, nil, nil, true)
+        end)
+        if ok then return end
+        volume_failed = true
+        Game.log("Couldn't set the tracker's volume: " .. tostring(err))
+    end
+    local ok, err = pcall(function() widget:PlaySound(sound) end)
+    if not ok then Game.log("Couldn't play the sound: " .. tostring(err)) end
 end
 
 ----------------------------------------------------------------------

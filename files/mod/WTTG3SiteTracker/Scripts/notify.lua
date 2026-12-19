@@ -70,12 +70,6 @@ local function exists()
     return widget ~= nil and widget:IsValid() and widget:IsInViewport()
 end
 
-local function play_sound()
-    if config.notify_sound == "" then return end
-    local sound = UI.find_asset(config.notify_sound)
-    if sound then widget:PlaySound(sound) end
-end
-
 -- Shows a message, or keeps it until there's room.
 -- message = { title, text, tag, color }, with color as a name from ui.lua.
 function Notify.show(message)
@@ -147,7 +141,7 @@ function Notify.animate()
             has_new = true
         end
     end
-    if has_new then play_sound() end
+    if has_new then UI.play_sound(widget, config.notify_sound) end
 end
 
 return Notify

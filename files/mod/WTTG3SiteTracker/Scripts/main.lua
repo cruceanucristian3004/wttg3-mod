@@ -13,8 +13,11 @@ local UI = require("ui")
 local VirtMesh = require("virtmesh")
 local Volume = require("volume")
 
-local VERSION = "2.0"
+local VERSION = "2.1"
 local SITE_REFRESH_SECONDS = 30
+
+-- Played as an example of the tracker's volume if the opening sound is off.
+local DEFAULT_SOUND = "/Game/Audio/SFXS/Computer/SFX_Computer_Notification"
 
 -- Opening these sites starts a threat, so never present them as safe.
 local DANGEROUS = { ["The Bomb Maker"] = true }
@@ -342,10 +345,15 @@ local function preview_volume(setting)
     ExecuteInGameThreadWithDelay(600, function()
         if number ~= preview_number then return end
         local ok, err = pcall(function()
+            if setting == "tracker_volume" then
+                Panel.play_sound(config.open_sound ~= "" and config.open_sound or DEFAULT_SOUND)
+                return
+            end
             -- Loading the sound first makes sure the new volume applies to it.
             UI.find_asset(Volume.PREVIEWS[setting])
             Volume.apply()
-            Panel.play_sound(Volume.PREVIEWS[setting])
+            -- 100%, so it's as loud as in the game.
+            Panel.play_sound(Volume.PREVIEWS[setting], 100)
         end)
         if not ok then Game.log("Couldn't play the example: " .. tostring(err)) end
     end)

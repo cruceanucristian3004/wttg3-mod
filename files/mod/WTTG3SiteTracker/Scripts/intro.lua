@@ -89,8 +89,7 @@ function Intro.play(version)
     started_at = os.clock()
     last_decode_step = -1
 
-    local sound = config.intro_sound ~= "" and UI.find_asset(config.intro_sound)
-    if sound then widget:PlaySound(sound) end
+    UI.play_sound(widget, config.intro_sound)
 end
 
 -- Called every frame on the game thread while the intro plays.

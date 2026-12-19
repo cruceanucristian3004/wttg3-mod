@@ -2,6 +2,16 @@
 
 A mod for *Welcome to the Game III* that shows which in-game websites are open, which are closed, and how long until that changes. It reads your current run directly from the game.
 
+![The tracker, the VirtMesh page, the settings and the notifications, with example data](docs/preview.png)
+
+## What it does
+
+- Counts down to when each site opens or closes, for the wiki you're on
+- Shows your VirtMesh computers, what they mine, and how long you can stay connected
+- Tells you when another player in your run finds a key, gets a hacker or a backdoor hack, or can send a hitman
+- Turns down the hacks and jumpscares if they're too loud
+- Has its own look, sound and volume settings
+
 ## Install
 
 1. Close the game.

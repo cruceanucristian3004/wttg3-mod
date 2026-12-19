@@ -87,6 +87,8 @@ local SECTIONS = {
         { key = "opacity", label = "Background", kind = "number",
           min = 20, max = 100, step = 5, unit = "%", default = 95, effect = "rebuild" },
         { key = "animations", label = "Animations", kind = "toggle", default = true },
+        { key = "tracker_volume", label = "Tracker volume", kind = "number",
+          min = 0, max = 200, step = 10, unit = "%", default = 100, effect = "volume" },
         { key = "open_sound", label = "Opening sound", kind = "choice",
           options = SOUNDS, default = SOUNDS[2][2], effect = "sound" },
         { key = "close_sound", label = "Closing sound", kind = "choice",
