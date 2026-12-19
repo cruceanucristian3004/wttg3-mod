@@ -1,0 +1,114 @@
+WTTG3 SITE TRACKER
+==================
+Shows which websites in your current Welcome to the Game III run are open,
+which are closed, and how long until that changes.
+
+
+INSTALL
+-------
+1. Save and close the game.
+2. Right-click the ZIP file and choose "Extract All".
+   Don't run the installer from inside the ZIP.
+3. Open the extracted folder and double-click Install.bat.
+   If Windows shows "Windows protected your PC", that's because the file came
+   from the internet. If you trust the person who sent it to you, click
+   "More info", then "Run anyway".
+4. The installer looks for the game in your Steam libraries. If it can't find
+   it, it asks you to paste the game folder. In Steam: right-click the game >
+   Manage > Browse local files.
+5. Wait for the green "Done!" message.
+
+If your game version isn't supported, the installer says so and changes
+nothing.
+
+
+UPDATE
+------
+Close the game and double-click Update.bat. It downloads the newest version from
+GitHub and installs it. Your settings are kept, and you don't need git.
+
+Update.bat works on its own, so you can keep just that file, for example on your
+desktop.
+
+
+HOW TO USE IT
+-------------
+1. Start the game and load a run.
+2. Sit at the computer and use it.
+3. Press F8 to open or close the panel.
+
+A short intro plays in the main menu when the mod is working. The version number
+is shown there, and at the bottom of the panel.
+
+The panel only opens while you're using the computer, and closes by itself
+when you leave it.
+
+  Green    Open now
+  Orange   Closing soon
+  Red      Closed
+  DEAD     Fake or seized sites that never work
+
+The panel shows the sites from the wiki you opened last, and changes when you
+open another wiki. To see all wikis at once, turn off "Only the wiki you opened
+last" in the settings.
+
+Press F7 while the panel is open to switch to the VirtMesh computers. It shows
+each computer's tier, graphics card, mining rate (DOS Coin per minute) and
+status. Open VirtMesh once in your run to see the status. Rates come from an
+online guide until the computer is mining, so some may be slightly off.
+
+While you're connected to a mounted computer, the panel shows how long you can
+stay before you lose access. It turns orange in the last minute.
+
+
+SETTINGS
+--------
+Press F9 in the game to open the settings menu.
+
+  Up / Down      Choose an option
+  Left / Right   Change it
+  Enter          Run an action, such as "Reset everything"
+  F9             Done
+
+You can change the keys, what the panel shows, its position, size, color,
+background, animations and sounds. Changes work right away and are saved.
+
+Are incoming hacks too loud? Turn down "Incoming hack volume" in this menu.
+
+If the menu won't open, you can start over: close the game and delete
+everything between the { and the } in this file:
+  (game folder)\WTTGSD\Binaries\Win64\ue4ss\Mods\WTTG3SiteTracker\Scripts\config.lua
+
+
+GOOD TO KNOW
+------------
+- There are hidden surprises in this mod. They can affect your save, and one can
+  end your run. To turn them off, turn off "Hidden surprises" in the settings.
+- Back up your saves before using mods.
+- A game update can stop the mod from working. Run Update.bat to check for a fix.
+
+
+IF IT DOESN'T WORK
+------------------
+- Nothing happens when you press F8: make sure you're using the computer, not
+  just sitting at the desk.
+- The game doesn't start: run Uninstall.bat, then start the game again.
+- Still stuck: send this file to the person who gave you the mod:
+  (game folder)\WTTGSD\Binaries\Win64\ue4ss\UE4SS.log
+
+
+UNINSTALL
+---------
+Close the game and double-click Uninstall.bat. It removes the mod, and also
+removes UE4SS if this installer added it and no other mods use it.
+
+
+CREDITS
+-------
+- UE4SS, the mod loader, by the UE4SS team (MIT License)
+  https://github.com/UE4SS-RE/RE-UE4SS
+- WTTG3 Patch by the WTTG3_Patch contributors (MIT License)
+  https://www.nexusmods.com/welcometothegame3/mods/4
+Their license files are in the "files" folder. The source code of the mod's
+small helper file, threats.dll, is next to it as threats.c. This is an unofficial fan mod,
+not connected to the makers of the game.
