@@ -114,6 +114,13 @@ He changes your run, and can make it a lot easier. To play without him,
 turn off "Voodoo, after your first key" in the settings before you find a key.
 
 
+TUCKER'S MUSIC
+--------------
+The setup also gives Tucker a different song. It goes in this folder, and
+Uninstall.bat takes it out again:
+  (game folder)\WTTGSD\Content\Paks\~mods
+
+
 GOOD TO KNOW
 ------------
 - There are hidden surprises in this mod. They can affect your save, and one can

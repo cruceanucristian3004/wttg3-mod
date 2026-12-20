@@ -102,6 +102,40 @@ function Copy-NewFiles([string]$From, [string]$To, [string[]]$Keep = @()) {
     }
 }
 
+# Game files that replace the game's own, such as Tucker's music. They go in the
+# game's Paks\~mods folder, which the game loads by itself.
+function Get-PaksFolder([string]$Bin) {
+    return Join-Path (Split-Path (Split-Path $Bin)) 'Content\Paks\~mods'
+}
+
+function Install-Paks([string]$Bin) {
+    $source = Join-Path $PSScriptRoot 'paks'
+    if (-not (Test-Path -LiteralPath $source)) { return }
+    $target = Get-PaksFolder $Bin
+    [IO.Directory]::CreateDirectory($target) | Out-Null
+    foreach ($file in Get-ChildItem -LiteralPath $source -File) {
+        [IO.File]::Copy($file.FullName, (Join-Path $target $file.Name), $true)
+    }
+    Write-Host "Installed Tucker's music."
+}
+
+# Removes only the files this setup brings, by name.
+function Uninstall-Paks([string]$Bin) {
+    $source = Join-Path $PSScriptRoot 'paks'
+    $target = Get-PaksFolder $Bin
+    if (-not (Test-Path -LiteralPath $source) -or -not (Test-Path -LiteralPath $target)) { return }
+    $removed = 0
+    foreach ($file in Get-ChildItem -LiteralPath $source -File) {
+        $installed = Join-Path $target $file.Name
+        if (Test-Path -LiteralPath $installed) {
+            Remove-Item -LiteralPath $installed -Force
+            $removed++
+        }
+    }
+    if (-not (Get-ChildItem -LiteralPath $target -Force)) { Remove-Item -LiteralPath $target -Force }
+    if ($removed -gt 0) { Write-Host "Removed Tucker's music." }
+}
+
 function Install-Mod([string]$Bin) {
     $files = $PSScriptRoot
     $list = Join-Path $Bin $ListPath
@@ -141,6 +175,7 @@ function Install-Mod([string]$Bin) {
         $added += $SignaturePath
     }
 
+    Install-Paks $Bin
     Write-Host 'Installing the Site Tracker mod...'
     $source = Join-Path $files 'mod\WTTG3SiteTracker'
     $target = Join-Path $Bin $ModPath
@@ -163,6 +198,7 @@ function Install-Mod([string]$Bin) {
 }
 
 function Uninstall-Mod([string]$Bin) {
+    Uninstall-Paks $Bin
     $mod = Join-Path $Bin $ModPath
     if (Test-Path -LiteralPath $mod) {
         Remove-Item -LiteralPath $mod -Recurse -Force

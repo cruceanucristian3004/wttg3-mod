@@ -12,6 +12,7 @@ A mod for *Welcome to the Game III* that shows which in-game websites are open, 
 - Turns down the hacks and jumpscares if they're too loud
 - Adds Voodoo, a contact who hacks and kills for you if you win his bets on the slots, once you've found a key (optional)
 - Has its own look, sound and volume settings
+- Gives Tucker a different song, made by a friend
 
 ## Install
 
