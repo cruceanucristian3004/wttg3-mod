@@ -36,7 +36,6 @@ local ACCENTS = {
 --   sound: play the new sound        diagnostics: write the log
 --   volume: change the volume and play an example
 --   notify_test: show an example notification
---   summon_voodoo: bring Voodoo in without a key
 local SECTIONS = {
     { title = "KEYS AND BEHAVIOR", items = {
         { key = "toggle_key", label = "Open or close the tracker", kind = "key", default = "F8" },
@@ -50,7 +49,6 @@ local SECTIONS = {
         { key = "easter_egg", label = "Hidden surprises (can end your run)",
           kind = "toggle", default = true },
         { key = "voodoo", label = "Voodoo, after your first key", kind = "toggle", default = true },
-        { label = "Summon Voodoo now (for testing)", kind = "action", effect = "summon_voodoo" },
     } },
     { title = "WHAT TO SHOW", items = {
         { key = "show_intro", label = "Intro in the main menu", kind = "toggle", default = true },

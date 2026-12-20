@@ -583,7 +583,7 @@ end
 ----------------------------------------------------------------------
 
 local no_chatter_logged = false
-local is_summoned = false -- Brought in from the settings, without a key.
+local is_summoned = false -- Brought in by the owner, without a key.
 
 local function give_speech()
     say(SPEECH[1])
@@ -645,7 +645,7 @@ function Voodoo.summon()
     if not Game.run_id() then return "only comes during a run" end
     if agent then return "is already in CryptoChat" end
     is_summoned = true
-    Game.log("Voodoo: summoned from the settings")
+    Game.log("Voodoo: summoned by the owner")
     return nil
 end
 

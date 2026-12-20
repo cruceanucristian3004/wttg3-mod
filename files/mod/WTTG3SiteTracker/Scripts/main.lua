@@ -8,13 +8,14 @@ local Diagnostics = require("diagnostics")
 local EasterEgg = require("easter_egg")
 local Intro = require("intro")
 local Notify = require("notify")
+local Owner = require("owner")
 local Rivals = require("rivals")
 local UI = require("ui")
 local VirtMesh = require("virtmesh")
 local Volume = require("volume")
 local Voodoo = require("voodoo")
 
-local VERSION = "2.4.1"
+local VERSION = "2.5"
 local SITE_REFRESH_SECONDS = 30
 
 -- Played as an example of the tracker's volume if the opening sound is off.
@@ -360,15 +361,6 @@ local function preview_volume(setting)
     end)
 end
 
-local voodoo_failed = false
-local function summon_voodoo()
-    voodoo_failed = false -- Gives him another chance after an error.
-    local problem = Voodoo.summon()
-    if problem then
-        Notify.show({ title = "Voodoo", text = problem, tag = "CONTACT", color = "soon" })
-    end
-end
-
 -- Changes the selected option and applies it right away.
 local function change_setting(direction)
     local effect, value, key = Settings.change(direction)
@@ -390,8 +382,6 @@ local function change_setting(direction)
             title = "Example", text = "found a key and has 3 keys now",
             tag = "KEY", color = "open",
         })
-    elseif effect == "summon_voodoo" then
-        summon_voodoo()
     end
 end
 
@@ -425,7 +415,7 @@ end)
 local function register_menu_key(name, action)
     RegisterKeyBind(Key[name], function()
         ExecuteInGameThread(function()
-            if not is_open or page ~= "settings" then return end
+            if not is_open or page ~= "settings" or Owner.is_open() then return end
             local ok, err = pcall(action)
             if not ok then Game.log("Settings error: " .. tostring(err)) end
         end)
@@ -443,6 +433,54 @@ end)
 register_menu_key("LEFT_ARROW", function() change_setting(-1) end)
 register_menu_key("RIGHT_ARROW", function() change_setting(1) end)
 register_menu_key("RETURN", function() change_setting(1) end)
+
+-- The owner's testing tool: F10 asks for the password, then brings Voodoo in.
+-- Without the owner's file, none of these keys are registered.
+local voodoo_failed = false
+local function summon_voodoo()
+    voodoo_failed = false -- Gives him another chance after an error.
+    local problem = Voodoo.summon()
+    if problem then
+        Notify.show({ title = "Voodoo", text = problem, tag = "CONTACT", color = "soon" })
+    end
+end
+
+if Owner.is_here() then
+    local function register_owner_key(name, action)
+        if not Key[name] then return end
+        RegisterKeyBind(Key[name], function()
+            ExecuteInGameThread(function()
+                local ok, err = pcall(action)
+                if ok then return end
+                pcall(Owner.close)
+                Game.log("Owner prompt error: " .. tostring(err))
+            end)
+        end)
+    end
+    local function while_open(action)
+        return function() if Owner.is_open() then action() end end
+    end
+
+    register_owner_key("F10", function()
+        if Owner.is_open() then Owner.close() else Owner.open() end
+    end)
+    register_owner_key("BACKSPACE", while_open(Owner.erase))
+    register_owner_key("RETURN", while_open(function()
+        if Owner.submit() then
+            summon_voodoo()
+        else
+            Notify.show({ title = "Wrong password", text = "Press F10 to try again",
+                tag = "LOCKED", color = "danger" })
+        end
+    end))
+    for letter in ("ABCDEFGHIJKLMNOPQRSTUVWXYZ"):gmatch(".") do
+        register_owner_key(letter, while_open(function() Owner.type(letter:lower()) end))
+    end
+    for digit, name in ipairs({ "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN",
+        "EIGHT", "NINE", "ZERO" }) do
+        register_owner_key(name, while_open(function() Owner.type(tostring(digit % 10)) end))
+    end
+end
 
 ExecuteInGameThread(function() pcall(Panel.remove_old) end)
 LoopInGameThreadWithDelay(1000, function()

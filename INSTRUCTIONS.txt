@@ -110,8 +110,6 @@ like. What you've won is gone if you leave the run before using it.
 He changes your run, and can make it a lot easier. To play without him,
 turn off "Voodoo, after your first key" in the settings before you find a key.
 
-To try him without a key, choose "Summon Voodoo now (for testing)" in the settings.
-
 
 GOOD TO KNOW
 ------------
