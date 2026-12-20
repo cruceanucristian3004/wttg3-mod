@@ -71,20 +71,31 @@ function Game.fields_of(struct)
 end
 
 -- Finds the object used by the current run, skipping class defaults.
--- Searching is slow, so the result is reused while the object exists.
+-- A search goes through every object in the game, which is slow. So the result is
+-- reused while the object exists, and a failed search isn't repeated right away.
+local SEARCH_AGAIN_SECONDS = 1
 local live_instances = {}
+local missing_since = {}
 
 function Game.live_instance(class_name)
     local known = live_instances[class_name]
     if known and known:IsValid() then return known end
     live_instances[class_name] = nil
+
+    local missed_at = missing_since[class_name]
+    if missed_at and os.clock() - missed_at < SEARCH_AGAIN_SECONDS then return nil end
+    -- The main menu has none of these objects, so never search there.
+    if Game.is_in_main_menu() then return nil end
+
     for _, object in ipairs(FindAllOf(class_name) or {}) do
         if object:IsValid()
             and not object:GetFullName():find("Default__", 1, true) then
             live_instances[class_name] = object
+            missing_since[class_name] = nil
             return object
         end
     end
+    missing_since[class_name] = os.clock()
     return nil
 end
 
@@ -244,12 +255,31 @@ function Game.read_sites()
     return run
 end
 
+-- The browsers found by the last search, which is slow.
+local browser_apps = {}
+local browsers_searched_at = nil
+local BROWSER_SEARCH_SECONDS = 2
+
+local function find_browser_apps()
+    local now = os.clock()
+    if not browsers_searched_at or now - browsers_searched_at >= BROWSER_SEARCH_SECONDS then
+        browsers_searched_at = now
+        browser_apps = {}
+        for _, app in ipairs(FindAllOf("ANNApp") or {}) do
+            if app:IsValid() and not app:GetFullName():find("Default__", 1, true) then
+                browser_apps[#browser_apps + 1] = app
+            end
+        end
+    end
+    return browser_apps
+end
+
 -- Returns what each in-game browser shows, as { id, name, url }.
 -- The main computer and every VirtMesh computer have their own browser.
 function Game.read_browsers()
     local browsers = {}
-    for _, app in ipairs(FindAllOf("ANNApp") or {}) do
-        if app:IsValid() and not app:GetFullName():find("Default__", 1, true) then
+    for _, app in ipairs(find_browser_apps()) do
+        if app:IsValid() then
             local browser = { id = app:GetAddress(), name = "", url = "" }
             pcall(function()
                 local site = app.CurrentWebsSiteDataObject

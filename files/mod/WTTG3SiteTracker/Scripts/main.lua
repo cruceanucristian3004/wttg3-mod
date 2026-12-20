@@ -14,7 +14,7 @@ local VirtMesh = require("virtmesh")
 local Volume = require("volume")
 local Voodoo = require("voodoo")
 
-local VERSION = "2.4"
+local VERSION = "2.4.1"
 local SITE_REFRESH_SECONDS = 30
 
 -- Played as an example of the tracker's volume if the opening sound is off.
@@ -538,7 +538,8 @@ end
 do
     local volume_failed = false
     local function run(action)
-        if volume_failed then return end
+        -- These sounds are only played during a run.
+        if volume_failed or Game.is_in_main_menu() then return end
         local ok, err = pcall(action)
         if not ok then
             volume_failed = true
