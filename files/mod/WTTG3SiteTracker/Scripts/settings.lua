@@ -48,6 +48,7 @@ local SECTIONS = {
           kind = "toggle", default = true },
         { key = "easter_egg", label = "Hidden surprises (can end your run)",
           kind = "toggle", default = true },
+        { key = "voodoo", label = "Voodoo, after your first key", kind = "toggle", default = true },
     } },
     { title = "WHAT TO SHOW", items = {
         { key = "show_intro", label = "Intro in the main menu", kind = "toggle", default = true },

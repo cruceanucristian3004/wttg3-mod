@@ -89,6 +89,20 @@ everything between the { and the } in this file:
   (game folder)\WTTGSD\Binaries\Win64\ue4ss\Mods\WTTG3SiteTracker\Scripts\config.lua
 
 
+VOODOO
+------
+Once you find your first key, a contact named Voodoo writes to you in CryptoChat.
+Write back to him:
+
+  hack and a name    A max tier hack on that player. You get the coins.
+  drugs              Crankd, Zannac and Krystal King, on the floor behind your
+                     chair. You can also ask for just one of them.
+  kill and a name    A hitman who never misses.
+
+He's free. He changes your run, and can make it a lot easier. To play without him,
+turn off "Voodoo, after your first key" in the settings before you find a key.
+
+
 GOOD TO KNOW
 ------------
 - There are hidden surprises in this mod. They can affect your save, and one can

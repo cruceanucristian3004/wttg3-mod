@@ -12,8 +12,9 @@ local Rivals = require("rivals")
 local UI = require("ui")
 local VirtMesh = require("virtmesh")
 local Volume = require("volume")
+local Voodoo = require("voodoo")
 
-local VERSION = "2.1"
+local VERSION = "2.2"
 local SITE_REFRESH_SECONDS = 30
 
 -- Played as an example of the tracker's volume if the opening sound is off.
@@ -549,6 +550,19 @@ do
             return
         end
         for _, event in ipairs(events) do Notify.show(event) end
+    end)
+end
+
+-- Brings in Voodoo, the mod's own contact.
+do
+    local voodoo_failed = false
+    LoopInGameThreadWithDelay(1000, function()
+        if voodoo_failed then return end
+        local ok, err = pcall(Voodoo.update)
+        if not ok then
+            voodoo_failed = true
+            Game.log("Voodoo isn't available: " .. tostring(err))
+        end
     end)
 end
 
