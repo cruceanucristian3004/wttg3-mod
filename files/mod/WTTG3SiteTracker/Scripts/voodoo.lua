@@ -559,8 +559,10 @@ end
 ----------------------------------------------------------------------
 
 local no_chatter_logged = false
+local is_summoned = false -- Brought in from the settings, without a key.
 
 local function reset()
+    is_summoned = false
     agent, waiting_for, delivering = nil, nil, false
     challenge, earned = nil, {}
     Slots.reset()
@@ -583,7 +585,8 @@ function Voodoo.update()
         Slots.update()
         return
     end
-    if os.clock() - run_started_at < SETTLE_SECONDS or not has_found_key() then return end
+    if os.clock() - run_started_at < SETTLE_SECONDS then return end
+    if not is_summoned and not has_found_key() then return end
 
     local contact = find_chatter()
     if not contact then
@@ -598,10 +601,22 @@ function Voodoo.update()
     connect_chat()
     Slots.follow(on_spin)
     Game.log("Voodoo is here, as " .. tag_of(contact) .. (is_known and ", again" or ""))
-    if is_known then return end
+    if is_known and not is_summoned then return end
 
-    say("You found a key. That got my attention. I'm Voodoo, and I do a bit of everything.\n" .. MENU)
+    say((is_summoned and "You called? " or "You found a key. That got my attention. ")
+        .. "I'm Voodoo, and I do a bit of everything.\n" .. MENU)
     Notify.show({ title = NAME, text = "wrote to you in CryptoChat", tag = "CONTACT", color = "info" })
+end
+
+-- Brings Voodoo in without a key, to test him. Returns a message for the player if
+-- that isn't possible. He's gone again in the next run, or after loading a save.
+function Voodoo.summon()
+    if not config.voodoo then return "is turned off in the settings" end
+    if not Game.run_id() then return "only comes during a run" end
+    if agent then return "is already in CryptoChat" end
+    is_summoned = true
+    Game.log("Voodoo: summoned from the settings")
+    return nil
 end
 
 return Voodoo

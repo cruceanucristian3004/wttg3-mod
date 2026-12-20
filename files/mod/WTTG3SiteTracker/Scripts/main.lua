@@ -14,7 +14,7 @@ local VirtMesh = require("virtmesh")
 local Volume = require("volume")
 local Voodoo = require("voodoo")
 
-local VERSION = "2.3"
+local VERSION = "2.3.1"
 local SITE_REFRESH_SECONDS = 30
 
 -- Played as an example of the tracker's volume if the opening sound is off.
@@ -360,6 +360,15 @@ local function preview_volume(setting)
     end)
 end
 
+local voodoo_failed = false
+local function summon_voodoo()
+    voodoo_failed = false -- Gives him another chance after an error.
+    local problem = Voodoo.summon()
+    if problem then
+        Notify.show({ title = "Voodoo", text = problem, tag = "CONTACT", color = "soon" })
+    end
+end
+
 -- Changes the selected option and applies it right away.
 local function change_setting(direction)
     local effect, value, key = Settings.change(direction)
@@ -381,6 +390,8 @@ local function change_setting(direction)
             title = "Example", text = "found a key and has 3 keys now",
             tag = "KEY", color = "open",
         })
+    elseif effect == "summon_voodoo" then
+        summon_voodoo()
     end
 end
 
@@ -554,17 +565,14 @@ do
 end
 
 -- Brings in Voodoo, the mod's own contact.
-do
-    local voodoo_failed = false
-    LoopInGameThreadWithDelay(1000, function()
-        if voodoo_failed then return end
-        local ok, err = pcall(Voodoo.update)
-        if not ok then
-            voodoo_failed = true
-            Game.log("Voodoo isn't available: " .. tostring(err))
-        end
-    end)
-end
+LoopInGameThreadWithDelay(1000, function()
+    if voodoo_failed then return end
+    local ok, err = pcall(Voodoo.update)
+    if not ok then
+        voodoo_failed = true
+        Game.log("Voodoo isn't available: " .. tostring(err))
+    end
+end)
 
 -- Logs the network hubs when a run starts and whenever one changes.
 -- This only reads them, to help find out why the internet is down.
