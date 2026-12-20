@@ -52,7 +52,31 @@ local CHALLENGES = {
     kill = { spins = 20, goal = 200, prize = "The hitman" },
 }
 
-local MENU = "I like gamblers. Win on the slots, and I work for you:\n"
+-- What he says when he first writes to the player, one message at a time. The
+-- menu comes last.
+local SPEECH_PAUSE_MS = 6000
+local SPEECH = {
+    "Well, well, well... Look who's caught our attention.",
+
+    "You see, my wife and I have been keeping an eye on you. Don't worry, we're just "
+    .. "watching. My wife, in particular, seems rather interested in what you're doing.",
+
+    "You see, she absolutely LOVES gambling. The thrill, the risk, the possibility of "
+    .. "winning big... It's practically her favorite pastime. And as her husband, it's my "
+    .. "duty to keep her entertained. A happy wife makes for a peaceful home, wouldn't you agree?",
+
+    "Now, here's where you come in. I'm willing to make you an offer. If you manage to win "
+    .. "a substantial sum of money, I'll personally offer you a service of your choice. "
+    .. "Anything within my abilities, naturally. Consider it a little reward for making the "
+    .. "evening interesting.",
+
+    "So, play your cards right, make some money, and perhaps we can make a deal. My wife is "
+    .. "watching... and trust me, you don't want to disappoint her.",
+
+    "Heh... Good luck, my friend. You'll need it.",
+}
+
+local MENU = "Win on the slots, and pick your service:\n"
     .. "HACK and a name: 20 Yolo Yen in 5 spins. Max tier, you get the coins\n"
     .. "KILL and a name: 200 Yolo Yen in 20 spins. They're gone for good\n"
     .. "DRUGS: Crankd, Zannac and Krystal King, on the house"
@@ -500,7 +524,7 @@ end
 local function win_challenge()
     local service, name = challenge.service, challenge.name
     Game.log("Voodoo: challenge won, " .. score())
-    local text = score() .. ". You've earned it.\n"
+    local text = score() .. ". My wife enjoyed that. You've earned it.\n"
     challenge = nil
     earned[service] = true
     local ok, reply = pcall(handle_target, service, name and normalize(name) or "")
@@ -513,7 +537,7 @@ end
 
 local function lose_challenge()
     Game.log("Voodoo: challenge lost, " .. score())
-    local text = score() .. ". Not your day.\nWrite " .. challenge.service:upper() .. " to try again."
+    local text = score() .. ". You disappointed my wife.\nWrite " .. challenge.service:upper() .. " to try again."
     challenge = nil
     say(text)
 end
@@ -561,6 +585,13 @@ end
 local no_chatter_logged = false
 local is_summoned = false -- Brought in from the settings, without a key.
 
+local function give_speech()
+    say(SPEECH[1])
+    for index = 2, #SPEECH + 1 do
+        run_later((index - 1) * SPEECH_PAUSE_MS, function() say(SPEECH[index] or MENU) end)
+    end
+end
+
 local function reset()
     is_summoned = false
     agent, waiting_for, delivering = nil, nil, false
@@ -603,8 +634,7 @@ function Voodoo.update()
     Game.log("Voodoo is here, as " .. tag_of(contact) .. (is_known and ", again" or ""))
     if is_known and not is_summoned then return end
 
-    say((is_summoned and "You called? " or "You found a key. That got my attention. ")
-        .. "I'm Voodoo, and I do a bit of everything.\n" .. MENU)
+    give_speech()
     Notify.show({ title = NAME, text = "wrote to you in CryptoChat", tag = "CONTACT", color = "info" })
 end
 

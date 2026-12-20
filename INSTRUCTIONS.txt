@@ -92,7 +92,8 @@ everything between the { and the } in this file:
 VOODOO
 ------
 Once you find your first key, a contact named Voodoo writes to you in CryptoChat.
-Write back to him:
+He introduces himself in a few messages, which takes about half a minute. You can
+write back to him at any time:
 
   hack and a name    Win 20 Yolo Yen in 5 spins on the slots, and he does a max
                      tier hack on that player. You get the coins.

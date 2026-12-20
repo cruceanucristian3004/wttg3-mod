@@ -14,7 +14,7 @@ local VirtMesh = require("virtmesh")
 local Volume = require("volume")
 local Voodoo = require("voodoo")
 
-local VERSION = "2.3.1"
+local VERSION = "2.4"
 local SITE_REFRESH_SECONDS = 30
 
 -- Played as an example of the tracker's volume if the opening sound is off.
