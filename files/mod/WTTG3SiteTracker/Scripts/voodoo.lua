@@ -1,6 +1,6 @@
 -- Voodoo: a contact in CryptoChat who hacks, delivers drugs and kills rivals. He
--- shows up once the player has found a key. Unlike the tracker itself, he changes
--- the current run.
+-- shows up once the player has found a key. Hacks and hitmen have to be earned on
+-- the slots first. Unlike the tracker itself, he changes the current run.
 --
 -- He isn't a new entry in the game's list of contacts, because the save file only
 -- knows the game's own ones. Instead, he takes over one of the background chatters,
@@ -8,6 +8,7 @@
 local config = require("config")
 local Game = require("game")
 local Notify = require("notify")
+local Slots = require("slots")
 local UI = require("ui")
 
 local Voodoo = {}
@@ -18,7 +19,9 @@ local NAME = "Voodoo"
 local CHATTERS = {
     "Agents.Name.Chatter.Ace", "Agents.Name.Chatter.Oaks", "Agents.Name.Chatter.Milan",
 }
-local AVATAR = "/Game/Images/UI/HUD/Skull64"
+-- The chat uses two sizes of every picture. The second is used if one can't be read.
+local POPUP_PICTURE, CHAT_PICTURE = "images/voodoo_popup.png", "images/voodoo_chat.png"
+local SPARE_PICTURE = "/Game/Images/UI/HUD/Skull64"
 
 -- Loading a save restores the conversation a moment after the run starts.
 local SETTLE_SECONDS = 5
@@ -43,15 +46,23 @@ local DRUGS = {
 -- Where the items land, in centimeters: behind the player, next to each other.
 local DROP_BEHIND, DROP_SPACING = 90, 25
 
-local MENU = "Tell me what you need:\n"
-    .. "HACK and a name: a max tier hack, you get the coins\n"
-    .. "DRUGS: Crankd, Zannac and Krystal King, right to your room\n"
-    .. "KILL and a name: they're gone for good"
+-- What the player has to win on the slots for a service, in Yolo Yen.
+local CHALLENGES = {
+    hack = { spins = 5, goal = 20, prize = "The hack" },
+    kill = { spins = 20, goal = 200, prize = "The hitman" },
+}
+
+local MENU = "I like gamblers. Win on the slots, and I work for you:\n"
+    .. "HACK and a name: 20 Yolo Yen in 5 spins. Max tier, you get the coins\n"
+    .. "KILL and a name: 200 Yolo Yen in 20 spins. They're gone for good\n"
+    .. "DRUGS: Crankd, Zannac and Krystal King, on the house"
 
 local agent = nil -- The chatter who became Voodoo.
 local run_id = nil
 local run_started_at = 0
-local waiting_for = nil -- "hack" or "kill", while he waits for a name.
+local challenge = nil -- The current one: { service, name, started_at, used, won }.
+local earned = {} -- By service: true once it's been won, until it's used.
+local waiting_for = nil -- An earned service, while he waits for a name.
 local delivering = false
 local contracts = {} -- By rival's address: their name, until the hitman is done.
 local hacked_at = {} -- By rival's address: when the last hack started.
@@ -127,15 +138,24 @@ local function find_chatter()
     return nil
 end
 
+-- Loads one of the mod's own pictures.
+local function load_picture(file)
+    local ok, picture = pcall(function()
+        local library = StaticFindObject("/Script/Engine.Default__KismetRenderingLibrary")
+        return library:ImportFileAsTexture2D(Game.local_controller(), Game.mod_folder() .. file)
+    end)
+    if ok and picture and picture:IsValid() then return picture end
+    Game.log("Voodoo: couldn't load " .. file)
+    return UI.find_asset(SPARE_PICTURE)
+end
+
 local function become_voodoo(contact)
     contact.DisplayName = NAME
     contact.IsOffline = false
     contact.BlockedPlayer = false
-    local avatar = UI.find_asset(AVATAR)
-    if avatar then
-        contact.T_PopUp = avatar
-        contact.T_Message = avatar
-    end
+    local popup, chat = load_picture(POPUP_PICTURE), load_picture(CHAT_PICTURE)
+    if popup then contact.T_PopUp = popup end
+    if chat then contact.T_Message = chat end
 end
 
 local function has_conversation(tag)
@@ -246,32 +266,36 @@ local function run_certain(rival, modifier, command)
     if not ok then error(err) end
 end
 
+-- hack and kill return the answer, and whether the service was used.
 local function hack(rival)
     if rival.data.CurrentNetworkStatus == OFFLINE then
-        return rival.name .. " is offline. Nobody can get in until they're back."
+        return rival.name .. " is offline. Ask me again when they're back, or name someone else.", false
     end
     local id = rival.player:GetAddress()
     local is_running = hacked_at[id] and os.clock() - hacked_at[id] < HACK_SECONDS
     if rival.data.bIsStalled or is_running then
-        return rival.name .. " is busy getting hacked already. Give it a minute."
+        return rival.name .. " is busy getting hacked already. Give it a minute.", false
     end
     run_certain(rival, "HackLossChanceModifier", function(simulation)
         simulation:SIM_HackPlayer(rival.name, HACK_TIER)
     end)
     hacked_at[id] = os.clock()
     Game.log("Voodoo: hack on " .. rival.name)
-    return "Max tier, aimed at " .. rival.name .. ". Their coins land in your wallet in about 15 seconds."
+    return "Max tier, aimed at " .. rival.name
+        .. ". Their coins land in your wallet in about 15 seconds.", true
 end
 
 local function kill(rival)
     local id = rival.player:GetAddress()
-    if contracts[id] then return "Patience. " .. rival.name .. " is already being taken care of." end
+    if contracts[id] then
+        return "Patience. " .. rival.name .. " is already being taken care of.", false
+    end
     run_certain(rival, "DeathChanceModifier", function(simulation)
         simulation:SIM_AttemptKill(rival.name)
     end)
     contracts[id] = rival.name
     Game.log("Voodoo: hitman sent to " .. rival.name)
-    return "Consider it done. " .. rival.name .. " has a visitor on the way."
+    return "Consider it done. " .. rival.name .. " has a visitor on the way.", true
 end
 
 -- Tells the player once a hitman is done.
@@ -363,6 +387,7 @@ end
 local HACK_WORDS = { "hack", "hacks", "hacking", "hacker" }
 local KILL_WORDS = { "kill", "hitman", "hit", "murder", "eliminate", "take out", "get rid of" }
 local DRUG_WORDS = { "drugs", "drug", "package" }
+local CANCEL_WORDS = { "cancel", "stop", "quit", "nevermind", "never mind" }
 
 local function rival_in(text, rivals)
     for _, rival in ipairs(rivals) do
@@ -379,6 +404,7 @@ local function alive(rivals)
     return names
 end
 
+-- Uses a service the player has earned.
 local function handle_target(service, text)
     local rivals = read_rivals()
     local rival = rival_in(text, rivals)
@@ -391,9 +417,40 @@ local function handle_target(service, text)
         waiting_for = service
         return "Give me a name: " .. table.concat(names, ", ")
     end
+    if rival.data.bIsDead then
+        waiting_for = service
+        return rival.name .. " is already dead. Somebody else?"
+    end
     waiting_for = nil
-    if rival.data.bIsDead then return rival.name .. " is already dead." end
-    return service == "hack" and hack(rival) or kill(rival)
+    local reply, was_used = (service == "hack" and hack or kill)(rival)
+    if was_used then earned[service] = nil end
+    return reply
+end
+
+local function score()
+    local rules = CHALLENGES[challenge.service]
+    return string.format("%d of %d spins, %g of %g Yolo Yen",
+        challenge.used, rules.spins, challenge.won, rules.goal)
+end
+
+-- Starts a challenge for a service that hasn't been earned yet.
+local function offer_challenge(service, text)
+    if challenge then
+        return "We already have a bet going: " .. score() .. ".\nWrite CANCEL to call it off."
+    end
+    local rivals = read_rivals()
+    if #alive(rivals) == 0 then return "There's nobody left to go after." end
+    local rival = rival_in(text, rivals)
+    if rival and rival.data.bIsDead then return rival.name .. " is already dead." end
+
+    local rules = CHALLENGES[service]
+    challenge = {
+        service = service, name = rival and rival.name,
+        started_at = os.clock(), used = 0, won = 0,
+    }
+    return string.format("Show me some luck first. Win %d Yolo Yen in %d spins on the slots. "
+        .. "%s%s is yours then, for free. Your next spin counts.",
+        rules.goal, rules.spins, rules.prize, rival and " on " .. rival.name or "")
 end
 
 local function wanted_drugs(text)
@@ -408,8 +465,14 @@ end
 -- Does what the player asked for, and returns the answer.
 local function answer(message)
     local text = normalize(message)
+    if challenge and has_word(text, CANCEL_WORDS) then
+        challenge = nil
+        return "No bet, then."
+    end
     local service = has_word(text, KILL_WORDS) and "kill" or has_word(text, HACK_WORDS) and "hack"
-    if service then return handle_target(service, text) end
+    if service then
+        return earned[service] and handle_target(service, text) or offer_challenge(service, text)
+    end
     local drugs = wanted_drugs(text)
     if drugs then
         waiting_for = nil
@@ -428,6 +491,49 @@ local function on_message(message)
         end
         say(reply)
     end)
+end
+
+----------------------------------------------------------------------
+-- The challenges
+----------------------------------------------------------------------
+
+local function win_challenge()
+    local service, name = challenge.service, challenge.name
+    Game.log("Voodoo: challenge won, " .. score())
+    local text = score() .. ". You've earned it.\n"
+    challenge = nil
+    earned[service] = true
+    local ok, reply = pcall(handle_target, service, name and normalize(name) or "")
+    if not ok then
+        Game.log("Voodoo: " .. tostring(reply))
+        reply = "Can't do it right now. Ask me again later, I won't forget."
+    end
+    say(text .. reply)
+end
+
+local function lose_challenge()
+    Game.log("Voodoo: challenge lost, " .. score())
+    local text = score() .. ". Not your day.\nWrite " .. challenge.service:upper() .. " to try again."
+    challenge = nil
+    say(text)
+end
+
+local function on_spin(spin)
+    -- A spin from before the bet doesn't count.
+    if not challenge or not config.voodoo or spin.started_at < challenge.started_at then return end
+    local rules = CHALLENGES[challenge.service]
+    challenge.used = challenge.used + 1
+    challenge.won = challenge.won + spin.payout
+    if challenge.won >= rules.goal then
+        win_challenge()
+    elseif challenge.used >= rules.spins then
+        lose_challenge()
+    else
+        Notify.show({
+            title = NAME, text = string.format("%g of %g Yolo Yen", challenge.won, rules.goal),
+            tag = challenge.used .. " OF " .. rules.spins .. " SPINS", color = "soon",
+        })
+    end
 end
 
 local hooked = false
@@ -456,6 +562,8 @@ local no_chatter_logged = false
 
 local function reset()
     agent, waiting_for, delivering = nil, nil, false
+    challenge, earned = nil, {}
+    Slots.reset()
     contracts, hacked_at = {}, {}
     commands, holder = nil, nil
     no_chatter_logged = false
@@ -472,6 +580,7 @@ function Voodoo.update()
     if not id or not config.voodoo then return end
     if agent then
         report_kills()
+        Slots.update()
         return
     end
     if os.clock() - run_started_at < SETTLE_SECONDS or not has_found_key() then return end
@@ -487,6 +596,7 @@ function Voodoo.update()
     become_voodoo(contact)
     agent = contact
     connect_chat()
+    Slots.follow(on_spin)
     Game.log("Voodoo is here, as " .. tag_of(contact) .. (is_known and ", again" or ""))
     if is_known then return end
 

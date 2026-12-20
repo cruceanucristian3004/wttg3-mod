@@ -10,7 +10,7 @@ A mod for *Welcome to the Game III* that shows which in-game websites are open, 
 - Shows your VirtMesh computers, what they mine, and how long you can stay connected
 - Tells you when another player in your run finds a key, gets a hacker or a backdoor hack, or can send a hitman
 - Turns down the hacks and jumpscares if they're too loud
-- Adds Voodoo, a contact who hacks, delivers and kills for you once you've found a key (optional)
+- Adds Voodoo, a contact who hacks and kills for you if you win his bets on the slots, once you've found a key (optional)
 - Has its own look, sound and volume settings
 
 ## Install

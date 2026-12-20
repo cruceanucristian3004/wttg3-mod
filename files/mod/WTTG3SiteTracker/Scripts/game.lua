@@ -24,6 +24,13 @@ function Game.log(text)
     print("[SiteTracker] " .. text .. "\n")
 end
 
+-- The mod's own folder, so it works wherever the game is installed.
+function Game.mod_folder()
+    local ok, source = pcall(function() return debug.getinfo(1, "S").source end)
+    local folder = ok and source and source:gsub("^@", ""):match("^(.*[/\\])[Ss]cripts[/\\]")
+    return folder or "ue4ss/Mods/WTTG3SiteTracker/"
+end
+
 -- Returns a field's value, or nil if it can't be read.
 function Game.read(container, name)
     local ok, value = pcall(function() return container[name] end)

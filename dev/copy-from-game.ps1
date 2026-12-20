@@ -5,7 +5,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $target = Join-Path $PSScriptRoot '..\files\mod\WTTG3SiteTracker'
-foreach ($folder in 'Scripts', 'native') {
+foreach ($folder in 'Scripts', 'native', 'images') {
     Get-ChildItem -LiteralPath (Join-Path $ModFolder $folder) -File |
         Where-Object { $_.Name -ne 'config.lua' } |
         Copy-Item -Destination (Join-Path $target $folder) -Force

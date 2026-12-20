@@ -94,12 +94,19 @@ VOODOO
 Once you find your first key, a contact named Voodoo writes to you in CryptoChat.
 Write back to him:
 
-  hack and a name    A max tier hack on that player. You get the coins.
+  hack and a name    Win 20 Yolo Yen in 5 spins on the slots, and he does a max
+                     tier hack on that player. You get the coins.
+  kill and a name    Win 200 Yolo Yen in 20 spins, and he sends a hitman who
+                     never misses.
   drugs              Crankd, Zannac and Krystal King, on the floor behind your
-                     chair. You can also ask for just one of them.
-  kill and a name    A hitman who never misses.
+                     chair. You can also ask for just one of them. These are free.
+  cancel             Calls off the current bet.
 
-He's free. He changes your run, and can make it a lot easier. To play without him,
+Your next spin after his answer is the first one that counts. All your wins add up,
+and what you bet isn't taken off. If you lose, you can try again as often as you
+like. What you've won is gone if you leave the run before using it.
+
+He changes your run, and can make it a lot easier. To play without him,
 turn off "Voodoo, after your first key" in the settings before you find a key.
 
 
