@@ -77,7 +77,10 @@ You can change the keys, what the panel shows, its position, size, color,
 background, animations and sounds. Changes work right away and are saved.
 
 Too loud? Turn down "Hack volume" or "Jumpscare volume" in this menu. Hack volume
-covers the whole hack, including the minigames. "Tracker volume" is for the sounds
+covers the whole hack, including the minigames. "Threat warning volume" is for the
+sounds that warn you, such as Lucas picking the lock, Tanner at the door, Tucker,
+the Breather's footsteps and the bomb timer. It can also make them louder, up to
+200%. "Tracker volume" is for the sounds
 of the mod itself. You hear an example after each
 change, so start with your own volume low.
 

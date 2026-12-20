@@ -1,6 +1,8 @@
--- Turns down the sounds of hacks and jumpscares. It only changes the sounds in
--- memory, so restarting the game without the mod brings back the original volume.
+-- Changes the volume of hacks, jumpscares and the sounds that warn of a threat. It
+-- only changes the sounds in memory, so restarting the game without the mod brings
+-- back the original volume.
 local config = require("config")
+local Game = require("game")
 
 local Volume = {}
 
@@ -75,12 +77,41 @@ local GROUPS = {
         ["/Game/Audio/SFXS/Bomb/"] = { "SFX_BombDetonation_v2" },
         ["/Game/Audio/SFXS/Player/"] = { "SFX_heart_attack_death" },
     },
+    -- Sounds that warn of a threat. The footsteps are the threats' own versions:
+    -- the files inside them are also the player's footsteps, so they're not listed.
+    cue_volume = {
+        ["/Game/Audio/SFXS/Queues/"] = { "SFX_Lucas_LockPick", "SFX_TuckerBehind", "SFX_TuckerLeft" },
+        ["/Game/Audio/SFXS/Threats/Tanner/"] = { "Tanner_DoorBonk" },
+        ["/Game/Audio/SFXS/Threats/Kidnapper/"] = { "SFX_Line1" },
+        ["/Game/Audio/SFXS/Bomb/"] = { "SFX_BombTick", "SFX_BombTimer", "SFX_BombTimer_Panic" },
+        ["/Game/Audio/SFXS/FootSteps/Asphalt/"] = {
+            "Lucas_FootSteps_Aslphat", "SFX_FootSteps_Asphalt_Breather_Cue",
+        },
+        ["/Game/Audio/SFXS/FootSteps/Carpet/"] = {
+            "Lucas_FootSteps_Carpet", "SFX_FootSteps_Carpet_Breather_Cue",
+        },
+        ["/Game/Audio/SFXS/FootSteps/Concrete/"] = {
+            "Lucas_FootSteps_Concrete", "SFX_FootSteps_Concrete_Breather_Cue",
+        },
+        ["/Game/Audio/SFXS/FootSteps/Tiles/"] = {
+            "Lucas_FootSteps_Tile", "SFX_FootSteps_Tiles_Breather_Cue",
+        },
+        ["/Game/Audio/SFXS/FootSteps/Grass/"] = { "SFX_FootSteps_Grass_Breather_Cue" },
+        ["/Game/Audio/SFXS/FootSteps/Wood/"] = { "SFX_FootSteps_Wood_Breather_Cue" },
+    },
 }
+
+-- Lucas picking the lock is a newer kind of sound that has no volume of its own.
+-- It's played by a speaker in each back door, so that speaker's volume is changed.
+local DOOR_CLASSES = { "BP_MotelBackDoorFix_C", "BP_MotelBackDoorBFix_C" }
+local DOOR_SPEAKER = "MS_LucasLockPick"
+local DOOR_SEARCH_SECONDS = 15
 
 -- Played as a preview when the player changes the setting.
 Volume.PREVIEWS = {
     hack_volume = HACKING .. "SFX_Hack_PresentImpact",
     jumpscare_volume = JUMPSCARES .. "Lucas/Lucas_Stinger",
+    cue_volume = "/Game/Audio/SFXS/Queues/SFX_Lucas_LockPick",
 }
 
 -- Every sound, as { name, path, setting, object, original, applied }.
@@ -155,9 +186,55 @@ local function apply_to(sound)
     end
 end
 
+-- The doors of the current run, found once because searching is slow.
+local doors = {}
+local doors_run, doors_searched_at = nil, nil
+local speakers = {} -- By address: { original, applied }.
+
+local function find_doors()
+    local run = Game.run_id()
+    if run ~= doors_run then
+        doors, doors_run, doors_searched_at, speakers = {}, run, nil, {}
+    end
+    if #doors > 0 or not run then return doors end
+    if doors_searched_at and os.clock() - doors_searched_at < DOOR_SEARCH_SECONDS then return doors end
+    doors_searched_at = os.clock()
+    for _, class in ipairs(DOOR_CLASSES) do
+        for _, door in ipairs(FindAllOf(class) or {}) do
+            if door:IsValid() and not door:GetFullName():find("Default__", 1, true) then
+                doors[#doors + 1] = door
+            end
+        end
+    end
+    return doors
+end
+
+local function apply_to_doors()
+    -- Nothing to do, or to undo, at the normal volume.
+    if config.cue_volume == 100 and next(speakers) == nil then return end
+    for _, door in ipairs(find_doors()) do
+        local speaker = door:IsValid() and door[DOOR_SPEAKER]
+        if speaker and speaker:IsValid() then
+            local id = speaker:GetAddress()
+            local known = speakers[id]
+            if not known then
+                known = { original = speaker.VolumeMultiplier }
+                known.applied = known.original
+                speakers[id] = known
+            end
+            local wanted = known.original * config.cue_volume / 100
+            if not is_near(known.applied, wanted) then
+                speaker:SetVolumeMultiplier(wanted)
+                known.applied = wanted
+            end
+        end
+    end
+end
+
 -- Sets the volume of every sound that's loaded.
 function Volume.apply()
     for _, sound in ipairs(sounds) do apply_to(sound) end
+    apply_to_doors()
 end
 
 -- Only looks for sounds that were just loaded, so it's fast enough to call often.

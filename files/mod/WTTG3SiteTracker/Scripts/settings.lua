@@ -100,6 +100,8 @@ local SECTIONS = {
           min = 0, max = 100, step = 10, unit = "%", default = 100, effect = "volume" },
         { key = "jumpscare_volume", label = "Jumpscare volume", kind = "number",
           min = 0, max = 100, step = 10, unit = "%", default = 100, effect = "volume" },
+        { key = "cue_volume", label = "Threat warning volume", kind = "number",
+          min = 0, max = 200, step = 10, unit = "%", default = 100, effect = "volume" },
         { label = "Write troubleshooting log", kind = "action", effect = "diagnostics" },
         { label = "Reset everything", kind = "action", effect = "reset" },
     } },

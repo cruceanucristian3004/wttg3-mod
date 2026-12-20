@@ -7,7 +7,7 @@ local UI = require("ui")
 local Panel = {}
 
 -- The sites use two sections, the VirtMesh tiers three and the settings four.
-local SECTION_ROWS = { 25, 25, 15, 15 }
+local SECTION_ROWS = { 25, 25, 15, 18 }
 local NOTE_COUNT = 5
 local FOOTER_KEYS = 3
 local QUARTERS = 4
